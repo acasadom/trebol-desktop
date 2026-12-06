@@ -1,0 +1,25 @@
+Trebol [title: "Desktop hello"]
+
+host: import %desktop.js
+
+intro: either host/desktop [
+    "The window is the system's webview; the answers come from the host."
+] [
+    "Running in a browser: there is no host to answer."
+]
+
+view compose [
+    title "Trebol on the desktop"
+    text muted (intro)
+    panel [
+        form [
+            field name "Your name" "Ada" required
+            number times "How many greetings" min 1
+            submit "Ask the host" [
+                reply/text: host/call "greet" reduce [values/name values/times]
+                reply/hidden: false
+            ]
+        ]
+    ]
+    reply: text success hidden
+]
