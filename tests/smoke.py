@@ -7,7 +7,8 @@ button, and waits for the greeting that Trebol got from a Python callback to
 appear on screen. Then checks events: one sent before the window is up and
 one from another thread must both reach the screen through host/next. Last,
 values both ways (nested, unicode, a 70-bit int) and the errors a call can
-end in. Exits 0 when all pass, 1 otherwise.
+end in. Last, a slow function exposed with thread=True must leave the window
+free: a quick call and an event shown on screen both finish before it. Exits 0 when all pass, 1 otherwise.
 
 Needs the native module: `make python`.
 """
@@ -59,8 +60,19 @@ addEventListener('load', () => {
       try { await window.__trebol_host(name, args); fails.push('no error'); }
       catch (e) { fails.push(String(e && e.message !== undefined ? e.message : e)); }
     }
-    await window.__trebol_host('report', [text, JSON.stringify(echoed), fails]);
-  })().catch(e => window.__trebol_host('report', ['FAIL ' + e.message, '', []]));
+    const order = [];
+    const slow = window.__trebol_host('slow', ['x']).then(v => order.push('slow:' + v));
+    await window.__trebol_host('quick', []).then(v => order.push('quick:' + v));
+    await window.__trebol_host('from-thread-slow', []);
+    await shown('smoke-during');
+    order.push('event');
+    await slow;
+    for (const name of ['slow-raises', 'slow-bad-value']) {
+      try { await window.__trebol_host(name, []); fails.push('no error'); }
+      catch (e) { fails.push(String(e && e.message !== undefined ? e.message : e)); }
+    }
+    await window.__trebol_host('report', [text, JSON.stringify(echoed), fails, order]);
+  })().catch(e => window.__trebol_host('report', ['FAIL ' + e.message, '', [], []]));
 });
 """
 
@@ -102,10 +114,36 @@ def bad_value():
     return {1, 2}
 
 
+@app.expose(thread=True)
+def slow(what):
+    time.sleep(0.6)
+    return what * 2
+
+
 @app.expose
-def report(text, echoed, fails):
+def quick():
+    return "q"
+
+
+@app.expose(name="from-thread-slow")
+def from_thread_slow():
+    threading.Thread(target=lambda: app.emit("time", "smoke-during")).start()
+
+
+@app.expose(name="slow-raises", thread=True)
+def slow_raises():
+    raise KeyError("in a thread")
+
+
+@app.expose(name="slow-bad-value", thread=True)
+def slow_bad_value():
+    return object()
+
+
+@app.expose
+def report(text, echoed, fails, order):
     marks["report"] = time.perf_counter() - started
-    marks["text"], marks["echoed"], marks["fails"] = text, echoed, fails
+    marks["text"], marks["echoed"], marks["fails"], marks["order"] = text, echoed, fails, order
     app.quit()
 
 
@@ -127,10 +165,14 @@ want = {"got": {"a": [1, 2.5, True, None, 'ü€😀 "q" \\ \n'], "big": 2 ** 40
         "tuple": [1, "two"], "huge": float(2 ** 70), "unicode": "ü€😀\u2028<"}
 check("values both ways", echoed == want, echoed)
 fails = marks.get("fails", [])
-check("errors reach the app", len(fails) == 3
+check("errors reach the app", len(fails) == 5
       and "LookupError: no host function named missing" in fails[0]
       and "ValueError: on purpose" in fails[1]
-      and "TypeError: a set cannot go to the app" in fails[2], fails)
+      and "TypeError: a set cannot go to the app" in fails[2]
+      and "KeyError: 'in a thread'" in fails[3]
+      and "TypeError: a object cannot go to the app" in fails[4], fails)
+order = marks.get("order", [])
+check("a slow call in a thread leaves the window free", order == ["quick:q", "event", "slow:xx"], order)
 check("emit after the window closed", app.emit("time", "late") is False, "sent")
 for k in ("ui", "greet", "early", "thread", "report"):
     if k in marks:

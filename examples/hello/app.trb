@@ -22,6 +22,14 @@ view compose [
         ]
     ]
     reply: text success hidden
+    panel [
+        button "Count to 3 slowly" [
+            counted/text: "Counting..."
+            counted/hidden: false
+            counted/text: host/call "count" [3]
+        ]
+        counted: text muted hidden
+    ]
     global clock: text muted hidden
 ]
 

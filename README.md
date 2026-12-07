@@ -73,6 +73,19 @@ stderr. Calls run on the window's thread holding the GIL, so a slow one
 freezes the window; while the window is up the GIL is free, and other Python
 threads run.
 
+A slow function goes to a thread of its own with `thread=True`. The window
+stays free while it works, and the app waits for its answer as for any other:
+
+```python
+@app.expose(thread=True)
+def report(year):
+    return build_the_report(year)    # seconds of work; the window still answers
+```
+
+Each call gets a new daemon thread, so calls to it may finish in any order.
+Without `thread=True` calls run one after another on the window's thread,
+which suits quick functions that touch shared state.
+
 ## Events from Python
 
 Any Python thread can send the app an event:
@@ -105,8 +118,9 @@ thread.
 
 Fills the hello form from an injected script and waits for the answer from
 Python on screen; then checks an event sent before the window opened and one
-sent from a thread, values both ways, and the errors a call ends in (their
-tracebacks on stderr are expected). `TREBOL_DESKTOP_NATIVE` points it at
+sent from a thread, values both ways, the errors a call ends in (their
+tracebacks on stderr are expected), and that a slow call in a thread leaves
+the window free: a quick call and an event finish before it. `TREBOL_DESKTOP_NATIVE` points it at
 another build of the module.
 
     tools/linux/check.sh

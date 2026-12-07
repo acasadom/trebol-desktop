@@ -14,7 +14,9 @@
 //! A host/call from the app reaches the callback as (id, request, arg), the
 //! request being the JSON text ["name", [args...]]. The callback answers with
 //! trebol_desktop_return(h, id, status, json): status 0 resolves the call
-//! with the JSON value, anything else makes it a Trebol error.
+//! with the JSON value, anything else makes it a Trebol error. The callback
+//! may also keep the id and answer later, from any thread, with
+//! trebol_desktop_answer: a slow call then leaves the window free.
 //!
 //! The other way, trebol_desktop_emit(h, name, data) sends the app an event
 //! from any thread; the app waits for it with host/next. Events sent before
@@ -170,6 +172,53 @@ pub export fn trebol_desktop_bind(h: *Host, callback: Callback, arg: ?*anyopaque
 
 pub export fn trebol_desktop_return(h: *Host, id: [*:0]const u8, status: c_int, json: [*:0]const u8) c_int {
     return wv.webview_return(h.view, id, status, json);
+}
+
+/// Answers a host/call as trebol_desktop_return does, from any thread: the
+/// answer is copied and given to the page on the window's thread. Returns 0,
+/// 1 when the window is gone (the answer is dropped), 2 out of memory.
+pub export fn trebol_desktop_answer(h: *Host, id: [*:0]const u8, status: c_int, json: [*:0]const u8) c_int {
+    const a = gpa.create(Answer) catch return 2;
+    a.* = .{ .host = h, .status = status, .id = undefined, .json = undefined };
+    a.id = gpa.dupeSentinel(u8, std.mem.span(id), 0) catch {
+        gpa.destroy(a);
+        return 2;
+    };
+    a.json = gpa.dupeSentinel(u8, std.mem.span(json), 0) catch {
+        gpa.free(a.id);
+        gpa.destroy(a);
+        return 2;
+    };
+    h.lock.lockUncancelable(h.io());
+    defer h.lock.unlock(h.io());
+    if (!h.open) {
+        a.free();
+        return 1;
+    }
+    _ = wv.webview_dispatch(h.view, runAnswer, a);
+    return 0;
+}
+
+const Answer = struct {
+    host: *Host,
+    id: [:0]u8,
+    status: c_int,
+    json: [:0]u8,
+
+    fn free(a: *Answer) void {
+        gpa.free(a.id);
+        gpa.free(a.json);
+        gpa.destroy(a);
+    }
+};
+
+fn runAnswer(_: wv.Handle, arg: ?*anyopaque) callconv(.c) void {
+    const a: *Answer = @ptrCast(@alignCast(arg.?));
+    const h = a.host;
+    h.lock.lockUncancelable(h.io());
+    if (h.open) _ = wv.webview_return(h.view, a.id, a.status, a.json);
+    h.lock.unlock(h.io());
+    a.free();
 }
 
 /// Runs js in every page the window loads, before the page's own scripts.
