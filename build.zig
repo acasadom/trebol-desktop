@@ -8,8 +8,40 @@ pub fn build(b: *std.Build) void {
     const exe = b.addExecutable(.{ .name = "trebol-desktop", .root_module = hostModule(b, "src/main.zig", target, optimize, assets) });
     b.installArtifact(exe);
 
-    const lib = b.addLibrary(.{ .name = "trebol_desktop", .linkage = .dynamic, .root_module = hostModule(b, "src/host.zig", target, optimize, assets) });
-    b.installArtifact(lib);
+    // The Python extension module (python/native/module.zig), built against
+    // the headers of a Python 3.10+ install: `zig build python
+    // -Dpython-include=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['include'])")`
+    // (the Makefile's `python` target). It uses the limited API (abi3), so one
+    // build serves every Python version.
+    const python_libs = b.option([]const u8, "python-libs", "Directory with python3.lib (Windows only)");
+    if (b.option([]const u8, "python-include", "Python.h directory, to build the Python extension module")) |include| {
+        const native_module = b.createModule(.{
+            .root_source_file = b.path("python/native/module.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{.{ .name = "host", .module = hostModule(b, "src/host.zig", target, optimize, assets) }},
+        });
+        const python_api = b.addTranslateC(.{ .root_source_file = b.path("python/native/python.h"), .target = target, .optimize = optimize });
+        python_api.addIncludePath(.{ .cwd_relative = include });
+        native_module.addImport("python", python_api.createModule());
+        const native = b.addLibrary(.{ .name = "_native", .root_module = native_module, .linkage = .dynamic });
+        const is_windows = target.result.os.tag == .windows;
+        if (is_windows) {
+            // A Windows DLL cannot leave symbols undefined: link the stable-ABI
+            // import library (python3.lib, in the `libs` folder of a Python install).
+            const libs = python_libs orelse
+                @panic("building the Python module for Windows needs -Dpython-libs=<python>/libs");
+            native_module.addLibraryPath(.{ .cwd_relative = libs });
+            native_module.linkSystemLibrary("python3", .{ .use_pkg_config = .no });
+        } else {
+            // Python's symbols come from the interpreter that loads the module.
+            native.linker_allow_shlib_undefined = true;
+        }
+        const native_name = if (is_windows) "_native.pyd" else "_native.abi3.so";
+        const install_native = b.addInstallFileWithDir(native.getEmittedBin(), .{ .custom = "python" }, native_name);
+        b.step("python", "Build the Python extension module into zig-out/python").dependOn(&install_native.step);
+    }
 }
 
 fn hostModule(b: *std.Build, root: []const u8, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, assets: *std.Build.Module) *std.Build.Module {

@@ -1,0 +1,109 @@
+"""Show a Trebol app in a native window and answer its calls from Python.
+
+    from trebol_desktop import App
+
+    app = App("examples/hello", title="Hello")
+
+    @app.expose
+    def greet(name, times):
+        return " ".join([f"Hello, {name}!"] * int(times))
+
+    app.run()
+
+The window is the system's webview, inside this Python process: the native
+module (`trebol_desktop._native`, built from python/native/ with `make
+python`) opens it, and no network carries the app's data. In the app,
+`host: import %desktop.js` and `host/call "greet" ["Ada" 2]` reach `greet`;
+an exception becomes a Trebol error. Values convert as JSON would: None,
+bool, int, float, str, list, tuple and dict (str keys).
+
+Calls run on the window's thread, holding the GIL, so a slow one freezes the
+window until it returns. Other Python threads run while the window is up, and
+any of them can send the app an event:
+
+    app.emit("tick", {"time": "12:00"})
+
+which the app waits for with `host/next`, as #(name: "tick" data: #(time: "12:00")).
+"""
+
+import importlib.machinery
+import importlib.util
+import os
+import sys
+
+__all__ = ["App"]
+
+
+def _load():
+    try:
+        from . import _native  # an installed package ships it next to this file
+
+        return _native
+    except ImportError:
+        pass
+    # A source checkout: `make python` puts it in zig-out/python;
+    # TREBOL_DESKTOP_NATIVE names another build.
+    path = os.environ.get("TREBOL_DESKTOP_NATIVE")
+    if path is None:
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        name = "_native.pyd" if sys.platform == "win32" else "_native.abi3.so"
+        path = os.path.join(root, "zig-out", "python", name)
+    if not os.path.isfile(path):
+        raise ImportError("trebol_desktop's native module is missing: build it with `make python`")
+    loader = importlib.machinery.ExtensionFileLoader("trebol_desktop._native", path)
+    spec = importlib.util.spec_from_file_location("trebol_desktop._native", path, loader=loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+_native = _load()
+
+
+class App:
+    def __init__(self, folder, title="Trebol", width=960, height=680, debug=False):
+        self._functions = {}
+        self._app = _native.open(os.fspath(folder), title, width, height, bool(debug), self._call)
+
+    def expose(self, fn=None, *, name=None):
+        """Makes fn callable from the app as host/call "name" [args]
+        (its Python name with - for _, unless name says otherwise)."""
+        def register(f):
+            self._functions[name or f.__name__.replace("_", "-")] = f
+            return f
+        return register(fn) if fn is not None else register
+
+    @property
+    def url(self):
+        """The loopback address the window shows (for debugging)."""
+        return _native.url(self._app)
+
+    def run(self):
+        """Shows the window; returns when it closes."""
+        try:
+            _native.run(self._app)
+        finally:
+            _native.close(self._app)
+
+    def emit(self, name, data=None):
+        """Sends the app an event, from any thread; it gets it from host/next.
+        False when the window is already gone."""
+        return _native.emit(self._app, name, data)
+
+    def init(self, js):
+        """Runs js in every page the window loads, before the page's scripts."""
+        _native.init(self._app, js)
+
+    def eval(self, js):
+        """Runs js in the page, from any thread. False when the window is gone."""
+        return _native.post(self._app, js)
+
+    def quit(self):
+        """Closes the window (run returns), from any thread."""
+        _native.quit(self._app)
+
+    def _call(self, name, args):
+        fn = self._functions.get(name)
+        if fn is None:
+            raise LookupError(f"no host function named {name}")
+        return fn(*args)
