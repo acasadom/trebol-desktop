@@ -7,9 +7,9 @@ Trebol runs inside it as the same JavaScript runtime the web uses. The host is
 written in Zig and does three things: opens the window, serves the app's files
 on a private loopback address, and carries calls between the app and the host.
 
-Status: prototype. Checked end to end on macOS (arm64) and Linux (arm64,
-WebKitGTK 4.1). Builds for Windows (x86_64 and arm64, WebView2) but has not
-run on a Windows machine yet.
+Status: prototype. The smoke check passes on macOS (arm64), Linux (arm64 and
+x86_64, WebKitGTK 4.1) and Windows (x86_64, WebView2). Windows on arm64 builds
+but has not run. CI runs the check on Linux and Windows.
 
 ## Build
 
