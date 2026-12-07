@@ -22,7 +22,7 @@ fn hostModule(b: *std.Build, root: []const u8, target: std.Build.ResolvedTarget,
         .imports = &.{.{ .name = "assets", .module = assets }},
     });
     m.addIncludePath(b.path("vendor/webview/core/include"));
-    m.addCSourceFile(.{ .file = b.path("vendor/webview/core/src/webview.cc"), .flags = &.{ "-std=c++11", "-DWEBVIEW_STATIC" } });
+    m.addCSourceFile(.{ .file = b.path("vendor/webview/core/src/webview.cc"), .flags = &.{ "-std=c++14", "-DWEBVIEW_STATIC" } });
     switch (target.result.os.tag) {
         .macos => {
             m.linkFramework("WebKit", .{});
@@ -33,6 +33,8 @@ fn hostModule(b: *std.Build, root: []const u8, target: std.Build.ResolvedTarget,
             m.linkSystemLibrary("webkit2gtk-4.1", .{});
         },
         .windows => {
+            m.addIncludePath(b.path("vendor/webview2/include"));
+            m.addIncludePath(b.path("vendor/webview/compatibility/mingw/include"));
             m.linkSystemLibrary("advapi32", .{});
             m.linkSystemLibrary("ole32", .{});
             m.linkSystemLibrary("shell32", .{});

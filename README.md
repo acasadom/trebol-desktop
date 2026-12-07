@@ -7,7 +7,9 @@ Trebol runs inside it as the same JavaScript runtime the web uses. The host is
 written in Zig and does three things: opens the window, serves the app's files
 on a private loopback address, and carries calls between the app and the host.
 
-Status: prototype. Checked on macOS only.
+Status: prototype. Checked end to end on macOS (arm64) and Linux (arm64,
+WebKitGTK 4.1). Builds for Windows (x86_64 and arm64, WebView2) but has not
+run on a Windows machine yet.
 
 ## Build
 
@@ -16,6 +18,16 @@ Status: prototype. Checked on macOS only.
 
 This gives `zig-out/bin/trebol-desktop` and `zig-out/lib/libtrebol_desktop.dylib`
 (`.so` on Linux, `.dll` on Windows), about 1.5 MB each with Trebol and its fonts inside.
+
+On Linux the build needs the GTK 3 and WebKitGTK 4.1 development packages
+(`libgtk-3-dev libwebkit2gtk-4.1-dev` on Debian and Ubuntu). Windows builds
+from any machine, since Zig cross-compiles and the WebView2 header is in
+`vendor/webview2`:
+
+    zig build -Dtarget=x86_64-windows-gnu -Doptimize=ReleaseSmall --prefix zig-out-windows
+
+It gives `trebol-desktop.exe` and `trebol_desktop.dll`, about 1.7 MB each. They
+need the WebView2 runtime, which Windows 10 and 11 already have.
 
 ## A Trebol app
 
@@ -55,7 +67,13 @@ Callbacks run on the window's thread, so a slow one freezes the window.
     python3 tests/smoke.py
 
 Fills the hello form from an injected script and waits for the answer from
-Python on screen.
+Python on screen. `TREBOL_DESKTOP_LIBRARY` points it at another build of the
+library.
+
+    tools/linux/check.sh
+
+Builds the host for Linux and runs the same check in a Docker container with
+WebKitGTK and a virtual display, so a Mac or Windows machine can check Linux.
 
 ## Debugging
 

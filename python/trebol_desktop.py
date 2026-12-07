@@ -29,6 +29,8 @@ _NAMES = {"darwin": "libtrebol_desktop.dylib", "win32": "trebol_desktop.dll"}
 
 def _load(path=None):
     if path is None:
+        path = os.environ.get("TREBOL_DESKTOP_LIBRARY")
+    if path is None:
         name = _NAMES.get(sys.platform, "libtrebol_desktop.so")
         folder = "bin" if sys.platform == "win32" else "lib"
         path = os.path.join(_HERE, "..", "zig-out", folder, name)
