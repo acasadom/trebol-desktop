@@ -22,4 +22,18 @@ view compose [
         ]
     ]
     reply: text success hidden
+    global clock: text muted hidden
+]
+
+; The host's events: a clock ticking in a Python thread.
+if host/desktop [
+    spawn [
+        forever [
+            event: host/next
+            if event/name = "time" [
+                clock/text: join "The host's clock: " event/data
+                clock/hidden: false
+            ]
+        ]
+    ]
 ]

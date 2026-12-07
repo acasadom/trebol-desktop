@@ -30,6 +30,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.0
@@ -44,11 +47,11 @@ jobs:
           tools/sync-runtime.sh "$PWD/trebol"
       - name: Build
         run: |
-          zig build -Doptimize=ReleaseSmall
-          ls -l zig-out/bin zig-out/lib
+          make build python PYTHON=python
+          ls -l zig-out/bin zig-out/python
       - name: Smoke (Linux)
         if: runner.os == 'Linux'
-        run: timeout 120 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python3 tests/smoke.py
+        run: timeout 120 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python tests/smoke.py
       - name: Smoke (Windows)
         if: runner.os == 'Windows'
         run: timeout 120 python tests/smoke.py

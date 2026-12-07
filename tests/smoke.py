@@ -4,11 +4,18 @@
 
 Opens examples/hello, fills its form from an injected script, presses the
 button, and waits for the greeting that Trebol got from a Python callback to
-appear on screen. Exits 0 when it does, 1 otherwise.
+appear on screen. Then checks events: one sent before the window is up and
+one from another thread must both reach the screen through host/next. Last,
+values both ways (nested, unicode, a 70-bit int) and the errors a call can
+end in. Exits 0 when all pass, 1 otherwise.
+
+Needs the native module: `make python`.
 """
 
+import json
 import os
 import sys
+import threading
 import time
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -38,8 +45,22 @@ addEventListener('load', () => {
     [...document.querySelectorAll('button')].find(b => b.textContent.includes('Ask the host')).click();
     const text = await wait(() => [...document.querySelectorAll('p, div, span')]
       .map(e => e.textContent).find(t => t && t.startsWith('Hello, Grace')));
-    await window.__trebol_host('report', [text]);
-  })().catch(e => window.__trebol_host('report', ['FAIL ' + e.message]));
+    const shown = t => wait(() => [...document.querySelectorAll('p, div, span')]
+      .map(e => e.textContent).find(x => x && x.endsWith(t)));
+    await shown('smoke-early');
+    window.__trebol_host('mark', ['early']);
+    await window.__trebol_host('from-thread', []);
+    await shown('smoke-thread');
+    window.__trebol_host('mark', ['thread']);
+    const sent = { a: [1, 2.5, true, null, 'ü€😀 "q" \\ \n'], big: 2 ** 40, deep: [[[{}]]] };
+    const echoed = await window.__trebol_host('echo', [sent]);
+    const fails = [];
+    for (const [name, args] of [['missing', []], ['raises', []], ['bad-value', []]]) {
+      try { await window.__trebol_host(name, args); fails.push('no error'); }
+      catch (e) { fails.push(String(e && e.message !== undefined ? e.message : e)); }
+    }
+    await window.__trebol_host('report', [text, JSON.stringify(echoed), fails]);
+  })().catch(e => window.__trebol_host('report', ['FAIL ' + e.message, '', []]));
 });
 """
 
@@ -47,6 +68,7 @@ started = time.perf_counter()
 marks = {}
 app = App(os.path.join(ROOT, "examples", "hello"), title="smoke")
 app.init(DRIVER)
+app.emit("time", "smoke-early")  # before run: waits in the host for the page
 
 
 @app.expose
@@ -60,18 +82,57 @@ def mark(what):
     marks[what] = time.perf_counter() - started
 
 
+@app.expose(name="from-thread")
+def from_thread():
+    threading.Thread(target=lambda: app.emit("time", "smoke-thread")).start()
+
+
 @app.expose
-def report(text):
+def echo(value):
+    return {"got": value, "tuple": (1, "two"), "huge": 2 ** 70, "unicode": "ü€😀\u2028<"}
+
+
+@app.expose
+def raises():
+    raise ValueError("on purpose")
+
+
+@app.expose(name="bad-value")
+def bad_value():
+    return {1, 2}
+
+
+@app.expose
+def report(text, echoed, fails):
     marks["report"] = time.perf_counter() - started
-    marks["text"] = text
+    marks["text"], marks["echoed"], marks["fails"] = text, echoed, fails
     app.quit()
 
 
 app.run()
+checks = []
+
+
+def check(what, ok, got):
+    checks.append(ok)
+    print("PASS" if ok else "FAIL", what, "" if ok else repr(got))
+
+
 text = marks.get("text", "no report")
-ok = text == "Hello, Grace, from Python! Hello, Grace, from Python!"
-print("PASS" if ok else "FAIL", repr(text))
-for k in ("ui", "greet", "report"):
+check("greeting from Python", text == "Hello, Grace, from Python! Hello, Grace, from Python!", text)
+check("event sent before the window", "early" in marks, marks)
+check("event sent from a thread", "thread" in marks, marks)
+echoed = json.loads(marks.get("echoed") or "null")
+want = {"got": {"a": [1, 2.5, True, None, 'ü€😀 "q" \\ \n'], "big": 2 ** 40, "deep": [[[{}]]]},
+        "tuple": [1, "two"], "huge": float(2 ** 70), "unicode": "ü€😀\u2028<"}
+check("values both ways", echoed == want, echoed)
+fails = marks.get("fails", [])
+check("errors reach the app", len(fails) == 3
+      and "LookupError: no host function named missing" in fails[0]
+      and "ValueError: on purpose" in fails[1]
+      and "TypeError: a set cannot go to the app" in fails[2], fails)
+check("emit after the window closed", app.emit("time", "late") is False, "sent")
+for k in ("ui", "greet", "early", "thread", "report"):
     if k in marks:
         print(f"  {k:7s} {marks[k] * 1000:7.0f} ms after start")
-sys.exit(0 if ok else 1)
+sys.exit(0 if all(checks) else 1)
