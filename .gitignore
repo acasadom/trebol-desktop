@@ -2,3 +2,5 @@ zig-out/
 .zig-cache/
 runtime/
 __pycache__/
+zig-out-linux/
+zig-out-windows/
