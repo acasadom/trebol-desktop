@@ -6,7 +6,7 @@
 //! function calls. The Python package (`trebol_desktop/__init__.py`) wraps
 //! these functions in the `App` class (`app` is the capsule `open` returns):
 //!
-//!     open(folder, title, width, height, debug, handler) -> app
+//!     open(path, title, width, height, debug, handler) -> app   (folder or .pack; title "" = the pack's)
 //!     run(app)      shows the window until it closes; the GIL is released
 //!     close(app)    destroys the window
 //!     init(app, js) runs js first in every page the window loads
@@ -87,7 +87,7 @@ fn open(_: ?*py.PyObject, args: ?*py.PyObject) callconv(.c) ?*py.PyObject {
     if (parseTuple(args, "ssiipO", &folder, &title, &width, &height, &debug, &handler) == 0) return null;
     if (py.PyCallable_Check(handler) == 0) return convert.raise(py.PyExc_TypeError, "the handler must be callable", .{});
     const h = host.trebol_desktop_open(folder, title, width, height, debug) orelse
-        return convert.raise(py.PyExc_RuntimeError, "cannot open the app in {s}", .{std.mem.span(folder)});
+        return convert.raise(py.PyExc_RuntimeError, "cannot open the app {s}", .{std.mem.span(folder)});
     const app = allocator.create(App) catch {
         host.trebol_desktop_close(h);
         return py.PyErr_NoMemory();

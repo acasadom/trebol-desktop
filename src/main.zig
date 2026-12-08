@@ -81,7 +81,7 @@ fn packCommand(io: Io, arena: std.mem.Allocator, args: []const [:0]const u8) !u8
     }
     const p = positional.items;
     packApp(io, arena, p[0], p[1], if (p.len == 3) p[2] else "", from) catch |e| {
-        std.debug.print("trebol-desktop pack: {s}\n", .{@errorName(e)});
+        if (e != error.Reported) std.debug.print("trebol-desktop pack: {s}\n", .{@errorName(e)});
         return 1;
     };
     return 0;
@@ -90,9 +90,15 @@ fn packCommand(io: Io, arena: std.mem.Allocator, args: []const [:0]const u8) !u8
 /// Everything allocated here goes to the arena, freed when the process ends.
 fn packApp(io: Io, arena: std.mem.Allocator, folder: []const u8, output: []const u8, title: []const u8, from: ?[]const u8) !void {
     const cwd = Io.Dir.cwd();
-    var app = try cwd.openDir(io, folder, .{ .iterate = true });
+    var app = cwd.openDir(io, folder, .{ .iterate = true }) catch |e| {
+        std.debug.print("trebol-desktop pack: cannot open folder {s}: {s}\n", .{ folder, @errorName(e) });
+        return error.Reported;
+    };
     defer app.close(io);
-    app.access(io, "app.trb", .{}) catch return error.NoAppTrbInFolder;
+    app.access(io, "app.trb", .{}) catch {
+        std.debug.print("trebol-desktop pack: {s} has no app.trb\n", .{folder});
+        return error.Reported;
+    };
 
     if (std.mem.endsWith(u8, output, ".pack")) return writeFile(io, arena, output, "", app, title, false);
 

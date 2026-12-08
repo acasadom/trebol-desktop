@@ -10,6 +10,10 @@
 
     app.run()
 
+The app is a folder holding app.trb and whatever it loads, or that folder
+packed into one file (`trebol-desktop pack examples/hello hello.pack`); the
+title defaults to the one given when packing, else "Trebol".
+
 The window is the system's webview, inside this Python process: the native
 module (`trebol_desktop._native`, built from python/native/ with `make
 python`) opens it, and no network carries the app's data. In the app,
@@ -70,9 +74,10 @@ _native = _load()
 
 
 class App:
-    def __init__(self, folder, title="Trebol", width=960, height=680, debug=False):
+    def __init__(self, path, title=None, width=960, height=680, debug=False):
+        """path is the app's folder or a .pack file made from it."""
         self._functions = {}
-        self._app = _native.open(os.fspath(folder), title, width, height, bool(debug), self._call)
+        self._app = _native.open(os.fspath(path), title or "", width, height, bool(debug), self._call)
 
     def expose(self, fn=None, *, name=None, thread=False):
         """Makes fn callable from the app as host/call "name" [args]

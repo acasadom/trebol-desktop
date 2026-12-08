@@ -115,16 +115,19 @@ fn certificatesStart(bytes: []const u8) ?usize {
 }
 
 /// Writes a pack of every file under `dir` (opened with .iterate), in name
-/// order, so the same folder always gives the same pack.
+/// order, so the same folder always gives the same pack. Hidden files and
+/// folders (a name starting with ".", such as .git or .DS_Store) stay out.
 pub fn write(io: Io, gpa: std.mem.Allocator, dir: Io.Dir, title: []const u8, out: *Io.Writer) !void {
     var names: std.ArrayList([]u8) = .empty;
     defer {
         for (names.items) |n| gpa.free(n);
         names.deinit(gpa);
     }
-    var walker = try dir.walk(gpa);
+    var walker = try dir.walkSelectively(gpa);
     defer walker.deinit();
     while (try walker.next(io)) |entry| {
+        if (entry.basename[0] == '.') continue;
+        if (entry.kind == .directory) try walker.enter(io, entry);
         if (entry.kind != .file) continue;
         const name = try gpa.dupe(u8, entry.path);
         std.mem.replaceScalar(u8, name, '\\', '/');
@@ -172,6 +175,10 @@ test "a pack round trip, alone and after other bytes" {
     try tmp.dir.createDirPath(io, "img");
     try tmp.dir.writeFile(io, .{ .sub_path = "img/a.svg", .data = "<svg/>" });
     try tmp.dir.writeFile(io, .{ .sub_path = "empty", .data = "" });
+    try tmp.dir.writeFile(io, .{ .sub_path = ".DS_Store", .data = "hidden" });
+    try tmp.dir.createDirPath(io, ".git");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".git/HEAD", .data = "hidden" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "img/.hidden", .data = "hidden" });
     var buf: Io.Writer.Allocating = .init(gpa);
     defer buf.deinit();
     try buf.writer.writeAll("an executable");
