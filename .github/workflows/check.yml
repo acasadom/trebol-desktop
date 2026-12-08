@@ -49,9 +49,20 @@ jobs:
         run: |
           make build python PYTHON=python
           ls -l zig-out/bin zig-out/python
+      - name: Unit tests
+        run: zig build test
       - name: Smoke (Linux)
         if: runner.os == 'Linux'
-        run: timeout 120 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python tests/smoke.py
+        run: |
+          zig-out/bin/trebol-desktop pack examples/hello zig-out/hello.pack
+          timeout 300 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" sh -c '
+            python tests/smoke.py &&
+            TREBOL_SMOKE_APP=zig-out/hello.pack python tests/smoke.py &&
+            python tests/packed.py'
       - name: Smoke (Windows)
         if: runner.os == 'Windows'
-        run: timeout 120 python tests/smoke.py
+        run: |
+          zig-out/bin/trebol-desktop.exe pack examples/hello zig-out/hello.pack
+          timeout 120 python tests/smoke.py
+          TREBOL_SMOKE_APP=zig-out/hello.pack timeout 120 python tests/smoke.py
+          timeout 180 python tests/packed.py

@@ -6,7 +6,7 @@
 //! The same C ABI serves the executable (main.zig) and any program that loads
 //! the host as a library, such as the Python module (python/native):
 //!
-//!   h = trebol_desktop_open("app", "Title", 900, 640, 0)
+//!   h = trebol_desktop_open("app", "Title", 900, 640, 0)  // a folder or a pack
 //!   trebol_desktop_bind(h, callback, arg)   // optional: answers host/call
 //!   trebol_desktop_run(h)                   // until the window closes
 //!   trebol_desktop_close(h)
@@ -68,9 +68,17 @@ pub export fn trebol_desktop_open(app_path: [*:0]const u8, title: [*:0]const u8,
     _ = wv.webview_bind(h.view, "__trebol_log", log, h);
     _ = wv.webview_bind(h.view, "__trebol_ready", ready, h);
     _ = wv.webview_init(h.view, init_js);
-    _ = wv.webview_set_title(h.view, title);
+    _ = wv.webview_set_title(h.view, windowTitle(h, title));
     _ = wv.webview_set_size(h.view, width, height, wv.hint_none);
     return h;
+}
+
+/// The title asked for; when that is "", the one the app's pack carries, or "Trebol".
+fn windowTitle(h: *Host, title: [*:0]const u8) [*:0]const u8 {
+    if (title[0] != 0) return title;
+    const carried = server.title(h.server);
+    if (carried.len == 0) return "Trebol";
+    return (gpa.dupeSentinel(u8, carried, 0) catch return "Trebol").ptr;
 }
 
 /// Runs first in every page. The page's errors and console.error lines go to
@@ -263,8 +271,4 @@ pub export fn trebol_desktop_close(h: *Host) void {
     h.open = false;
     h.lock.unlock(h.io());
     _ = wv.webview_destroy(h.view);
-}
-
-pub fn trebol_desktop_open_z(app_path: [:0]const u8, title: [:0]const u8, debug: c_int) ?*Host {
-    return trebol_desktop_open(app_path.ptr, title.ptr, 960, 680, debug);
 }

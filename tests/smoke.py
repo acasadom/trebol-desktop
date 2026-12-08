@@ -10,6 +10,9 @@ values both ways (nested, unicode, a 70-bit int) and the errors a call can
 end in. Last, a slow function exposed with thread=True must leave the window
 free: a quick call and an event shown on screen both finish before it. Exits 0 when all pass, 1 otherwise.
 
+TREBOL_SMOKE_APP names another app to open, such as examples/hello packed
+into a .pack file (`make smoke` runs both).
+
 Needs the native module: `make python`.
 """
 
@@ -78,7 +81,7 @@ addEventListener('load', () => {
 
 started = time.perf_counter()
 marks = {}
-app = App(os.path.join(ROOT, "examples", "hello"), title="smoke")
+app = App(os.environ.get("TREBOL_SMOKE_APP") or os.path.join(ROOT, "examples", "hello"), title="smoke")
 app.init(DRIVER)
 app.emit("time", "smoke-early")  # before run: waits in the host for the page
 
@@ -157,6 +160,7 @@ def check(what, ok, got):
 
 
 text = marks.get("text", "no report")
+print("app:", os.environ.get("TREBOL_SMOKE_APP") or "examples/hello")
 check("greeting from Python", text == "Hello, Grace, from Python! Hello, Grace, from Python!", text)
 check("event sent before the window", "early" in marks, marks)
 check("event sent from a thread", "thread" in marks, marks)

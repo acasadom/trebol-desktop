@@ -1,26 +1,173 @@
 //! trebol-desktop: shows a Trebol app in a native window.
 //!
-//!   trebol-desktop <app-folder> [title]
+//!   trebol-desktop <app-folder | app.pack> [title]
+//!   trebol-desktop pack <app-folder> <output> [title] [--from <executable>]
 //!
-//! The folder holds app.trb and whatever it loads. With TREBOL_DEBUG set, the
-//! webview's developer tools are on.
+//! The folder holds app.trb and whatever it loads. `pack` makes the app one
+//! file (pack.zig), by the output's name:
+//!
+//!   Name.app   a macOS application bundle: this executable in Contents/MacOS,
+//!              the pack in Contents/Resources (a bundle can be signed)
+//!   name.pack  the pack alone, for `trebol-desktop name.pack` or Python
+//!   anything   a copy of this executable with the pack at its end: a single
+//!              file that shows the app (Linux and Windows; on macOS it runs
+//!              but cannot be signed, so make a .app there)
+//!
+//! --from takes another build of trebol-desktop instead of this one, such as
+//! the Windows one to make a Windows app on a Mac. An executable that carries
+//! a pack (or sits in a bundle with one) shows its app whatever its arguments.
+//! With TREBOL_DEBUG set, the webview's developer tools are on and the
+//! address the window shows goes to stderr.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const host = @import("host.zig");
+const pack = @import("pack.zig");
+const Io = std.Io;
+
+const usage =
+    \\usage: trebol-desktop <app-folder | app.pack> [title]
+    \\       trebol-desktop pack <app-folder> <output> [title] [--from <executable>]
+    \\
+;
 
 pub fn main(init: std.process.Init) !u8 {
-    const args = try init.minimal.args.toSlice(init.arena.allocator());
-    if (args.len < 2) {
-        std.debug.print("usage: trebol-desktop <app-folder> [title]\n", .{});
-        return 2;
-    }
-    const title: [:0]const u8 = if (args.len > 2) args[2] else "Trebol";
+    const arena = init.arena.allocator();
+    const args = try init.minimal.args.toSlice(arena);
+    if (args.len > 1 and std.mem.eql(u8, args[1], "pack")) return packCommand(init.io, arena, args[2..]);
     const debug: c_int = if (init.environ_map.get("TREBOL_DEBUG") != null) 1 else 0;
-    const h = host.trebol_desktop_open_z(args[1], title, debug) orelse {
-        std.debug.print("trebol-desktop: cannot open {s}\n", .{args[1]});
-        return 1;
+    const h = carried(init.io, arena, debug) orelse open: {
+        if (args.len < 2) {
+            std.debug.print(usage, .{});
+            return 2;
+        }
+        const title: [:0]const u8 = if (args.len > 2) args[2] else "";
+        break :open host.trebol_desktop_open(args[1], title, 960, 680, debug) orelse {
+            std.debug.print("trebol-desktop: cannot open {s}\n", .{args[1]});
+            return 1;
+        };
     };
+    if (debug != 0) std.debug.print("{s}\n", .{host.trebol_desktop_url(h)});
     _ = host.trebol_desktop_run(h);
     host.trebol_desktop_close(h);
     return 0;
 }
+
+/// The app this executable carries: a pack at its own end, or in the bundle's
+/// Contents/Resources/app.pack when it runs from a macOS .app.
+fn carried(io: Io, arena: std.mem.Allocator, debug: c_int) ?*host.Host {
+    const self = std.process.executablePathAlloc(io, arena) catch return null;
+    if (host.trebol_desktop_open(self, "", 960, 680, debug)) |h| return h;
+    if (builtin.os.tag != .macos) return null;
+    const dir = std.fs.path.dirname(self) orelse return null;
+    if (!std.mem.eql(u8, std.fs.path.basename(dir), "MacOS")) return null;
+    const bundled = std.fs.path.joinZ(arena, &.{ dir, "..", "Resources", "app.pack" }) catch return null;
+    return host.trebol_desktop_open(bundled, "", 960, 680, debug);
+}
+
+fn packCommand(io: Io, arena: std.mem.Allocator, args: []const [:0]const u8) !u8 {
+    var positional: std.ArrayList([]const u8) = .empty;
+    var from: ?[]const u8 = null;
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        if (std.mem.eql(u8, args[i], "--from") and i + 1 < args.len) {
+            i += 1;
+            from = args[i];
+        } else try positional.append(arena, args[i]);
+    }
+    if (positional.items.len < 2 or positional.items.len > 3) {
+        std.debug.print(usage, .{});
+        return 2;
+    }
+    const p = positional.items;
+    packApp(io, arena, p[0], p[1], if (p.len == 3) p[2] else "", from) catch |e| {
+        if (e != error.Reported) std.debug.print("trebol-desktop pack: {s}\n", .{@errorName(e)});
+        return 1;
+    };
+    return 0;
+}
+
+/// Everything allocated here goes to the arena, freed when the process ends.
+fn packApp(io: Io, arena: std.mem.Allocator, folder: []const u8, output: []const u8, title: []const u8, from: ?[]const u8) !void {
+    const cwd = Io.Dir.cwd();
+    var app = cwd.openDir(io, folder, .{ .iterate = true }) catch |e| {
+        std.debug.print("trebol-desktop pack: cannot open folder {s}: {s}\n", .{ folder, @errorName(e) });
+        return error.Reported;
+    };
+    defer app.close(io);
+    app.access(io, "app.trb", .{}) catch {
+        std.debug.print("trebol-desktop pack: {s} has no app.trb\n", .{folder});
+        return error.Reported;
+    };
+
+    if (std.mem.endsWith(u8, output, ".pack")) return writeFile(io, arena, output, "", app, title, false);
+
+    // The executable, without the app it may already carry.
+    const exe_path = from orelse try std.process.executablePathAlloc(io, arena);
+    const exe = try cwd.readFileAlloc(io, exe_path, arena, .limited(1 << 31));
+    const bare = if (try pack.find(arena, exe)) |p| exe[0..p.start] else exe;
+
+    if (!std.mem.endsWith(u8, output, ".app")) return writeFile(io, arena, output, bare, app, title, true);
+
+    const name = std.fs.path.stem(output);
+    const contents = try std.fs.path.join(arena, &.{ output, "Contents" });
+    const macos_dir = try std.fs.path.join(arena, &.{ contents, "MacOS" });
+    const resources = try std.fs.path.join(arena, &.{ contents, "Resources" });
+    try cwd.createDirPath(io, macos_dir);
+    try cwd.createDirPath(io, resources);
+    try writeFile(io, arena, try std.fs.path.join(arena, &.{ macos_dir, name }), bare, null, title, true);
+    try writeFile(io, arena, try std.fs.path.join(arena, &.{ resources, "app.pack" }), "", app, title, false);
+    const plist = try std.fmt.allocPrint(arena, info_plist, .{
+        try xml(arena, name),
+        try xml(arena, if (title.len > 0) title else name),
+        try bundleId(arena, name),
+    });
+    try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(arena, &.{ contents, "Info.plist" }), .data = plist });
+}
+
+/// Writes `head`, then the app's pack when `app` is given.
+fn writeFile(io: Io, gpa: std.mem.Allocator, path: []const u8, head: []const u8, app: ?Io.Dir, title: []const u8, executable: bool) !void {
+    var file = try Io.Dir.cwd().createFile(io, path, .{ .permissions = if (executable) .executable_file else .default_file });
+    defer file.close(io);
+    var buf: [64 << 10]u8 = undefined;
+    var w = file.writer(io, &buf);
+    try w.interface.writeAll(head);
+    if (app) |dir| try pack.write(io, gpa, dir, title, &w.interface);
+    try w.interface.flush();
+}
+
+fn xml(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for (text) |c| try out.appendSlice(arena, switch (c) {
+        '<' => "&lt;",
+        '>' => "&gt;",
+        '&' => "&amp;",
+        else => &.{c},
+    });
+    return out.items;
+}
+
+/// A bundle identifier holds only letters, digits, - and .
+fn bundleId(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
+    const id = try arena.dupe(u8, name);
+    for (id) |*c| if (!std.ascii.isAlphanumeric(c.*) and c.* != '.') {
+        c.* = '-';
+    };
+    return id;
+}
+
+const info_plist =
+    \\<?xml version="1.0" encoding="UTF-8"?>
+    \\<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    \\<plist version="1.0">
+    \\<dict>
+    \\  <key>CFBundleExecutable</key><string>{s}</string>
+    \\  <key>CFBundleName</key><string>{s}</string>
+    \\  <key>CFBundleIdentifier</key><string>app.trebol.{s}</string>
+    \\  <key>CFBundlePackageType</key><string>APPL</string>
+    \\  <key>CFBundleVersion</key><string>1</string>
+    \\  <key>NSHighResolutionCapable</key><true/>
+    \\</dict>
+    \\</plist>
+    \\
+;

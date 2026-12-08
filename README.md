@@ -45,6 +45,36 @@ A folder with `app.trb`:
 The app talks to remote servers with Trebol's own http and websocket words,
 as it does in a browser.
 
+## One file
+
+`pack` makes the folder one file. What it makes depends on the output's name:
+
+    trebol-desktop pack examples/hello Hello.app "Hello"   # macOS application bundle
+    trebol-desktop pack examples/hello hello "Hello"       # one executable (hello.exe on Windows)
+    trebol-desktop pack examples/hello hello.pack "Hello"  # the app alone
+
+- `Name.app` is a macOS bundle: the executable in `Contents/MacOS`, the app in
+  `Contents/Resources/app.pack`. It opens from the Finder and can be signed
+  (`codesign -s ...`) and notarized like any Mac app.
+- Any other name is a copy of the executable with the app at its end: one file
+  that shows the app, whatever its arguments. This is the way on Linux and
+  Windows. On macOS it runs, but it cannot be signed (codesign refuses a file
+  with bytes after the program), so make a `.app` there. On Windows, a file
+  signed after packing should still work: the host looks for the app before the
+  certificate table, as the PE format places it (not yet tried with a real
+  certificate).
+- `name.pack` is the app alone: `trebol-desktop hello.pack`, or
+  `App("hello.pack")` in Python, which then needs no folder next to it.
+
+The title is the window's title (and the bundle's name); without it the window
+says "Trebol". Hidden files and folders (`.git`, `.DS_Store`) stay out of the
+pack. `--from <executable>` packs with another build of trebol-desktop, such
+as the Windows one, to make a Windows app on a Mac:
+
+    trebol-desktop pack examples/hello hello.exe "Hello" --from zig-out-windows/bin/trebol-desktop.exe
+
+Packing again from a packed executable replaces its app; it never stacks two.
+
 ## Host functions in Python
 
 ```python
@@ -114,21 +144,25 @@ thread.
 
 ## Check
 
+    make test     # unit tests, no window
     make smoke
 
 Fills the hello form from an injected script and waits for the answer from
 Python on screen; then checks an event sent before the window opened and one
 sent from a thread, values both ways, the errors a call ends in (their
 tracebacks on stderr are expected), and that a slow call in a thread leaves
-the window free: a quick call and an event finish before it. `TREBOL_DESKTOP_NATIVE` points it at
-another build of the module.
+the window free: a quick call and an event finish before it. It runs that
+twice, on the folder and on the same app packed into a `.pack`, and then
+`tests/packed.py`: each kind of `pack` output must serve the folder's files
+byte for byte. `TREBOL_DESKTOP_NATIVE` points it at another build of the module.
 
     tools/linux/check.sh
 
-Builds the host and the module for Linux and runs the same check in a Docker container with
+Builds the host and the module for Linux and runs the same checks in a Docker container with
 WebKitGTK and a virtual display, so a Mac or Windows machine can check Linux.
 
 ## Debugging
 
-`TREBOL_DEBUG=1` turns on the webview's developer tools. Errors in the page
+`TREBOL_DEBUG=1` turns on the webview's developer tools and prints the
+address the window shows on stderr. Errors in the page
 are printed on the host's stderr as `[app] ...`.

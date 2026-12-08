@@ -8,6 +8,10 @@ pub fn build(b: *std.Build) void {
     const exe = b.addExecutable(.{ .name = "trebol-desktop", .root_module = hostModule(b, "src/main.zig", target, optimize, assets) });
     b.installArtifact(exe);
 
+    // `zig build test`: the unit tests of the parts that need no window.
+    const tests = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path("src/pack.zig"), .target = target, .optimize = optimize }) });
+    b.step("test", "Run the unit tests").dependOn(&b.addRunArtifact(tests).step);
+
     // The Python extension module (python/native/module.zig), built against
     // the headers of a Python 3.10+ install: `zig build python
     // -Dpython-include=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['include'])")`
