@@ -1,5 +1,6 @@
-"""The hello app with its host functions written in Python, and a clock
-ticking in a Python thread that sends the app an event each second.
+"""The hello app with its host functions written in Python, a slow one that
+runs in a thread, and a clock ticking in a Python thread that sends the app
+an event each second.
 
     make python && python3 examples/hello/hello.py
 """
@@ -19,6 +20,14 @@ app = App(os.path.dirname(os.path.abspath(__file__)), title="Hello from Python",
 @app.expose
 def greet(name, times):
     return " ".join([f"Hello, {name}, from Python {sys.version.split()[0]}!"] * int(times))
+
+
+@app.expose(thread=True)
+def count(upto):
+    """Slow on purpose, in a thread: the clock keeps ticking meanwhile."""
+    for _ in range(int(upto)):
+        time.sleep(1)
+    return f"Python counted to {upto} in a thread; the window never froze."
 
 
 def clock():

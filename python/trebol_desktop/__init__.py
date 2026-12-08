@@ -18,8 +18,16 @@ an exception becomes a Trebol error. Values convert as JSON would: None,
 bool, int, float, str, list, tuple and dict (str keys).
 
 Calls run on the window's thread, holding the GIL, so a slow one freezes the
-window until it returns. Other Python threads run while the window is up, and
-any of them can send the app an event:
+window until it returns. A function exposed with thread=True runs in a thread
+of its own instead, and the window stays free while it works; the app waits
+for its answer as for any other:
+
+    @app.expose(thread=True)
+    def report(year):
+        return build_the_report(year)  # seconds of work
+
+Other Python threads run while the window is up, and any of them can send
+the app an event:
 
     app.emit("tick", {"time": "12:00"})
 
@@ -30,6 +38,7 @@ import importlib.machinery
 import importlib.util
 import os
 import sys
+import threading
 
 __all__ = ["App"]
 
@@ -65,11 +74,15 @@ class App:
         self._functions = {}
         self._app = _native.open(os.fspath(folder), title, width, height, bool(debug), self._call)
 
-    def expose(self, fn=None, *, name=None):
+    def expose(self, fn=None, *, name=None, thread=False):
         """Makes fn callable from the app as host/call "name" [args]
-        (its Python name with - for _, unless name says otherwise)."""
+        (its Python name with - for _, unless name says otherwise).
+
+        With thread=True each call runs fn in a new daemon thread, so a slow
+        fn leaves the window free; without it fn runs on the window's thread,
+        which suits quick functions and keeps calls in order."""
         def register(f):
-            self._functions[name or f.__name__.replace("_", "-")] = f
+            self._functions[name or f.__name__.replace("_", "-")] = (f, thread)
             return f
         return register(fn) if fn is not None else register
 
@@ -102,8 +115,19 @@ class App:
         """Closes the window (run returns), from any thread."""
         _native.quit(self._app)
 
-    def _call(self, name, args):
-        fn = self._functions.get(name)
+    def _call(self, id, name, args):
+        fn, threaded = self._functions.get(name, (None, False))
         if fn is None:
             raise LookupError(f"no host function named {name}")
-        return fn(*args)
+        if not threaded:
+            return fn(*args)
+        threading.Thread(target=self._work, args=(id, fn, args), daemon=True).start()
+        return _native.pending
+
+    def _work(self, id, fn, args):
+        try:
+            value = fn(*args)
+        except BaseException as e:  # the app gets it as a Trebol error
+            _native.answer(self._app, id, False, e)
+        else:
+            _native.answer(self._app, id, True, value)

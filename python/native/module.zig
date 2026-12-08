@@ -14,11 +14,16 @@
 //!     emit(app, name, data) -> bool   sends the app an event, from any thread
 //!     quit(app)     ends run, from any thread
 //!     url(app) -> str                 the loopback address the window shows
+//!     answer(app, id, ok, value) -> bool  ends a pending call, from any thread
+//!     pending       what a handler returns to answer later
 //!
-//! A host/call "name" [args] from the app calls handler(name, args) on the
-//! window's thread, holding the GIL; what it returns goes back to the app,
-//! and an exception it raises (or a value that cannot go) becomes a Trebol
-//! error, its traceback printed to stderr. Values convert in convert.zig.
+//! A host/call "name" [args] from the app calls handler(id, name, args) on
+//! the window's thread, holding the GIL; what it returns goes back to the
+//! app, and an exception it raises (or a value that cannot go) becomes a
+//! Trebol error, its traceback printed to stderr. Values convert in
+//! convert.zig. A handler that returns `pending` leaves the call open and the
+//! window free: some thread ends it later with answer(app, id, True, value),
+//! or answer(app, id, False, exception) to make it a Trebol error.
 
 const std = @import("std");
 const py = @import("python"); // python.h, translated by the build
@@ -33,6 +38,10 @@ const parseTuple = _PyArg_ParseTuple_SizeT;
 
 const allocator = std.heap.c_allocator;
 const capsule_name = "trebol_desktop.App";
+
+/// The `pending` object: a handler returns it to answer the call later.
+var pending: ?*py.PyObject = null;
+var pending_marker: u8 = 0;
 
 /// What the capsule holds.
 const App = struct {
@@ -156,6 +165,34 @@ fn quit(_: ?*py.PyObject, args: ?*py.PyObject) callconv(.c) ?*py.PyObject {
     return convert.none();
 }
 
+/// answer(app, id, ok, value): ends the call `id` that its handler left
+/// pending, from any thread. With ok, value goes to the app; else value is
+/// the exception that makes the call a Trebol error. False when the window
+/// is gone.
+fn answer(_: ?*py.PyObject, args: ?*py.PyObject) callconv(.c) ?*py.PyObject {
+    var id: [*:0]const u8 = undefined;
+    var ok: c_int = 0;
+    var value: ?*py.PyObject = null;
+    const app = anyAppOf(args, "spO", .{ &id, &ok, &value }) orelse return null;
+    var text: convert.Buffer = .empty;
+    defer text.deinit(allocator);
+    var status: c_int = 0;
+    if (ok == 0 or !convert.write(&text, allocator, value.?)) {
+        if (ok == 0) {
+            if (py.PyExceptionInstance_Check(value) == 0)
+                return convert.raise(py.PyExc_TypeError, "a failed call needs an exception", .{});
+            const kind = py.PyObject_Type(value);
+            py.Py_IncRef(value);
+            py.PyErr_Restore(kind, value, py.PyException_GetTraceback(value));
+        }
+        text.clearRetainingCapacity();
+        errorText(&text);
+        status = 1;
+    }
+    text.append(allocator, 0) catch return py.PyErr_NoMemory();
+    return sent(host.trebol_desktop_answer(app.host, id, status, @ptrCast(text.items.ptr)));
+}
+
 fn url(_: ?*py.PyObject, args: ?*py.PyObject) callconv(.c) ?*py.PyObject {
     const app = appOf(args, "", .{}) orelse return null;
     return py.PyUnicode_FromString(host.trebol_desktop_url(app.host));
@@ -169,31 +206,38 @@ fn onCall(id: [*:0]const u8, request: [*:0]const u8, arg: ?*anyopaque) callconv(
     const app: *App = @ptrCast(@alignCast(arg.?));
     const gil = py.PyGILState_Ensure();
     defer py.PyGILState_Release(gil);
-    var answer: convert.Buffer = .empty;
-    defer answer.deinit(allocator);
-    const status: c_int = if (callHandler(app, std.mem.span(request), &answer)) 0 else failed: {
-        answer.clearRetainingCapacity();
-        errorText(&answer);
-        break :failed 1;
+    var text: convert.Buffer = .empty;
+    defer text.deinit(allocator);
+    const status: c_int = switch (callHandler(app, id, std.mem.span(request), &text)) {
+        .answered => 0,
+        .pending => return,
+        .failed => failed: {
+            text.clearRetainingCapacity();
+            errorText(&text);
+            break :failed 1;
+        },
     };
-    answer.append(allocator, 0) catch {
+    text.append(allocator, 0) catch {
         _ = host.trebol_desktop_return(app.host, id, 1, "\"out of memory\"");
         return;
     };
-    _ = host.trebol_desktop_return(app.host, id, status, @ptrCast(answer.items.ptr));
+    _ = host.trebol_desktop_return(app.host, id, status, @ptrCast(text.items.ptr));
 }
 
-/// Calls the handler and writes its answer; false with a Python exception set.
-fn callHandler(app: *App, request: []const u8, answer: *convert.Buffer) bool {
-    const parsed = convert.parse(request, allocator) orelse return false;
+/// Calls the handler and writes its answer; failed with a Python exception set.
+fn callHandler(app: *App, id: [*:0]const u8, request: []const u8, text: *convert.Buffer) enum { answered, pending, failed } {
+    const parsed = convert.parse(request, allocator) orelse return .failed;
     defer py.Py_DecRef(parsed);
     if (py.PyList_Size(parsed) != 2) {
         _ = convert.raise(py.PyExc_ValueError, "a call from the app must be [name, args]", .{});
-        return false;
+        return .failed;
     }
-    const result = py.PyObject_CallFunctionObjArgs(app.handler, py.PyList_GetItem(parsed, 0), py.PyList_GetItem(parsed, 1), @as(?*py.PyObject, null)) orelse return false;
+    const call_id = py.PyUnicode_FromString(id) orelse return .failed;
+    defer py.Py_DecRef(call_id);
+    const result = py.PyObject_CallFunctionObjArgs(app.handler, call_id, py.PyList_GetItem(parsed, 0), py.PyList_GetItem(parsed, 1), @as(?*py.PyObject, null)) orelse return .failed;
     defer py.Py_DecRef(result);
-    return convert.write(answer, allocator, result);
+    if (result == pending) return .pending;
+    return if (convert.write(text, allocator, result)) .answered else .failed;
 }
 
 /// Writes the pending exception as a JSON string "Type: message", prints its
@@ -238,6 +282,7 @@ var methods = [_]py.PyMethodDef{
     method("emit", emit),
     method("quit", quit),
     method("url", url),
+    method("answer", answer),
     .{ .ml_name = null, .ml_meth = null, .ml_flags = 0, .ml_doc = null },
 };
 
@@ -254,5 +299,17 @@ var module_definition = py.PyModuleDef{
 };
 
 export fn PyInit__native() ?*py.PyObject {
-    return py.PyModule_Create2(&module_definition, py.PYTHON_ABI_VERSION);
+    const module = py.PyModule_Create2(&module_definition, py.PYTHON_ABI_VERSION) orelse return null;
+    if (pending == null) pending = py.PyCapsule_New(&pending_marker, "trebol_desktop.pending", null);
+    const marker = pending orelse {
+        py.Py_DecRef(module);
+        return null;
+    };
+    py.Py_IncRef(marker);
+    if (py.PyModule_AddObject(module, "pending", marker) < 0) {
+        py.Py_DecRef(marker);
+        py.Py_DecRef(module);
+        return null;
+    }
+    return module;
 }
