@@ -3,8 +3,11 @@
 pub const Handle = *anyopaque;
 pub const Callback = *const fn (id: [*:0]const u8, req: [*:0]const u8, arg: ?*anyopaque) callconv(.c) void;
 pub const hint_none: c_int = 0;
+/// WEBVIEW_NATIVE_HANDLE_KIND_BROWSER_CONTROLLER: WebKitWebView, WKWebView, ICoreWebView2Controller
+pub const handle_browser_controller: c_int = 2;
 
 pub extern fn webview_create(debug: c_int, window: ?*anyopaque) ?Handle;
+pub extern fn webview_get_native_handle(w: Handle, kind: c_int) ?*anyopaque;
 pub extern fn webview_destroy(w: Handle) c_int;
 pub extern fn webview_run(w: Handle) c_int;
 pub extern fn webview_terminate(w: Handle) c_int;

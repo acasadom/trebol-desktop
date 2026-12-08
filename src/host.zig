@@ -1,7 +1,8 @@
 //! The desktop host: a native window with the system's webview (WKWebView,
-//! WebView2, WebKitGTK through webview/webview) showing a Trebol app served
-//! by server.zig. Trebol itself runs as JavaScript inside the webview; the
-//! host only opens the window, serves the files and carries calls.
+//! WebView2, WebKitGTK through webview/webview) showing a Trebol app whose
+//! files the host gives the webview itself, at an origin of the app's own
+//! (files.zig, src/scheme/). Trebol runs as JavaScript inside the webview;
+//! the host only opens the window, answers for the files and carries calls.
 //!
 //! The same C ABI serves the executable (main.zig) and any program that loads
 //! the host as a library, such as the Python module (python/native):
@@ -24,10 +25,21 @@
 //! wait in the page, so none is lost.
 
 const std = @import("std");
-const server = @import("server.zig");
+const files = @import("files.zig");
 const wv = @import("webview.zig");
 const builtin = @import("builtin");
 const macos = @import("macos.zig");
+
+/// The URL scheme handlers in src/scheme/ (scheme.h).
+const scheme = struct {
+    extern fn trebol_scheme_prepare(files: *anyopaque) void;
+    extern fn trebol_scheme_attach(view: ?*anyopaque, files: *anyopaque, origin: [*:0]const u8) c_int;
+};
+
+comptime {
+    _ = &files.trebol_files_get;
+    _ = &files.trebol_files_release;
+}
 
 const gpa = std.heap.smp_allocator;
 
@@ -35,7 +47,7 @@ pub const Callback = *const fn (id: [*:0]const u8, request: [*:0]const u8, arg: 
 
 pub const Host = struct {
     threaded: std.Io.Threaded,
-    server: *server.Server,
+    files: *files.Files,
     view: wv.Handle,
     /// Guards the fields below, which threads that post scripts share with
     /// the window's thread.
@@ -54,17 +66,27 @@ pub const Host = struct {
 
 pub export fn trebol_desktop_open(app_path: [*:0]const u8, title: [*:0]const u8, width: c_int, height: c_int, debug: c_int) ?*Host {
     const h = gpa.create(Host) catch return null;
-    h.* = .{ .threaded = std.Io.Threaded.init(gpa, .{}), .server = undefined, .view = undefined };
-    h.server = server.start(h.threaded.io(), gpa, std.mem.span(app_path)) catch {
+    h.* = .{ .threaded = std.Io.Threaded.init(gpa, .{}), .files = undefined, .view = undefined };
+    h.files = files.open(h.threaded.io(), gpa, std.mem.span(app_path)) catch {
         h.threaded.deinit();
         gpa.destroy(h);
         return null;
     };
+    if (builtin.os.tag == .macos) scheme.trebol_scheme_prepare(h.files);
     h.view = wv.webview_create(debug, null) orelse {
         h.threaded.deinit();
         gpa.destroy(h);
         return null;
     };
+    if (builtin.os.tag != .macos) {
+        const view = wv.webview_get_native_handle(h.view, wv.handle_browser_controller);
+        if (scheme.trebol_scheme_attach(view, h.files, h.files.url.ptr) != 0) {
+            _ = wv.webview_destroy(h.view);
+            h.threaded.deinit();
+            gpa.destroy(h);
+            return null;
+        }
+    }
     _ = wv.webview_bind(h.view, "__trebol_log", log, h);
     _ = wv.webview_bind(h.view, "__trebol_ready", ready, h);
     _ = wv.webview_init(h.view, init_js);
@@ -76,7 +98,7 @@ pub export fn trebol_desktop_open(app_path: [*:0]const u8, title: [*:0]const u8,
 /// The title asked for; when that is "", the one the app's pack carries, or "Trebol".
 fn windowTitle(h: *Host, title: [*:0]const u8) [*:0]const u8 {
     if (title[0] != 0) return title;
-    const carried = server.title(h.server);
+    const carried = files.title(h.files);
     if (carried.len == 0) return "Trebol";
     return (gpa.dupeSentinel(u8, carried, 0) catch return "Trebol").ptr;
 }
@@ -241,7 +263,7 @@ pub export fn trebol_desktop_eval(h: *Host, js: [*:0]const u8) c_int {
 
 /// Shows the app and runs the window's event loop until it closes.
 pub export fn trebol_desktop_run(h: *Host) c_int {
-    _ = wv.webview_navigate(h.view, h.server.url.ptr);
+    _ = wv.webview_navigate(h.view, h.files.url.ptr);
     if (builtin.os.tag == .macos) _ = wv.webview_dispatch(h.view, activate, null);
     const result = wv.webview_run(h.view);
     h.lock.lockUncancelable(h.io());
@@ -261,10 +283,10 @@ pub export fn trebol_desktop_terminate(h: *Host) c_int {
 }
 
 pub export fn trebol_desktop_url(h: *Host) [*:0]const u8 {
-    return h.server.url.ptr;
+    return h.files.url.ptr;
 }
 
-/// Destroys the window. The server's thread, and the Host (scripts posted
+/// Destroys the window. The app's files, and the Host (scripts posted
 /// late may still point at it), live until the process ends.
 pub export fn trebol_desktop_close(h: *Host) void {
     h.lock.lockUncancelable(h.io());

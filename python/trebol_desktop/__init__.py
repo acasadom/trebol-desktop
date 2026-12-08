@@ -93,7 +93,8 @@ class App:
 
     @property
     def url(self):
-        """The loopback address the window shows (for debugging)."""
+        """The app's origin, which the window shows: trebol://<name>/, or
+        https://<name>.trebol/ on Windows (for debugging)."""
         return _native.url(self._app)
 
     def run(self):

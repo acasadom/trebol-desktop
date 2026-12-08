@@ -9,8 +9,12 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe);
 
     // `zig build test`: the unit tests of the parts that need no window.
-    const tests = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path("src/pack.zig"), .target = target, .optimize = optimize }) });
-    b.step("test", "Run the unit tests").dependOn(&b.addRunArtifact(tests).step);
+    const test_step = b.step("test", "Run the unit tests");
+    for ([_][]const u8{ "src/pack.zig", "src/files.zig" }) |root| {
+        const m = b.createModule(.{ .root_source_file = b.path(root), .target = target, .optimize = optimize });
+        m.addImport("assets", assets);
+        test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = m })).step);
+    }
 
     // The Python extension module (python/native/module.zig), built against
     // the headers of a Python 3.10+ install: `zig build python
@@ -59,9 +63,18 @@ fn hostModule(b: *std.Build, root: []const u8, target: std.Build.ResolvedTarget,
     });
     m.addIncludePath(b.path("vendor/webview/core/include"));
     m.addCSourceFile(.{ .file = b.path("vendor/webview/core/src/webview.cc"), .flags = &.{ "-std=c++14", "-DWEBVIEW_STATIC" } });
+    // The app's origin, answered by the host (src/scheme/scheme.h).
+    m.addIncludePath(b.path("src/scheme"));
+    switch (target.result.os.tag) {
+        .macos => m.addCSourceFile(.{ .file = b.path("src/scheme/macos.m"), .flags = &.{"-fno-objc-arc"} }),
+        .linux => m.addCSourceFile(.{ .file = b.path("src/scheme/linux.c") }),
+        .windows => m.addCSourceFile(.{ .file = b.path("src/scheme/windows.cc"), .flags = &.{"-std=c++14"} }),
+        else => {},
+    }
     switch (target.result.os.tag) {
         .macos => {
             m.linkFramework("WebKit", .{});
+            m.linkFramework("Foundation", .{});
             m.linkSystemLibrary("objc", .{});
         },
         .linux => {

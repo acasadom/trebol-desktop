@@ -58,6 +58,7 @@ jobs:
           timeout 300 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" sh -c '
             python tests/smoke.py &&
             TREBOL_SMOKE_APP=zig-out/hello.pack python tests/smoke.py &&
+            python tests/origin.py &&
             python tests/packed.py'
       - name: Smoke (Windows)
         if: runner.os == 'Windows'
@@ -65,4 +66,5 @@ jobs:
           zig-out/bin/trebol-desktop.exe pack examples/hello zig-out/hello.pack
           timeout 120 python tests/smoke.py
           TREBOL_SMOKE_APP=zig-out/hello.pack timeout 120 python tests/smoke.py
+          timeout 180 python tests/origin.py
           timeout 180 python tests/packed.py

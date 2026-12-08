@@ -2199,6 +2199,11 @@ private:
   id m_script{};
 };
 
+// trebol-desktop patch: a program that defines this function gets each new
+// WKWebViewConfiguration before the view is made from it, to add what can
+// only be set then (URL scheme handlers). See vendor/README.md.
+extern "C" __attribute__((weak)) void webview_cocoa_configure(id config);
+
 class cocoa_wkwebview_engine : public engine_base {
 public:
   cocoa_wkwebview_engine(bool debug, void *window)
@@ -2641,6 +2646,9 @@ private:
     auto config = objc::autoreleased(
         objc::msg_send<id>("WKWebViewConfiguration"_cls, "new"_sel));
 
+    if (webview_cocoa_configure) { // trebol-desktop patch
+      webview_cocoa_configure(config);
+    }
     m_manager = objc::msg_send<id>(config, "userContentController"_sel);
     m_webview = objc::msg_send<id>("WKWebView"_cls, "alloc"_sel);
 
