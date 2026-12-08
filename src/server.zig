@@ -8,19 +8,25 @@
 //!
 //!   /<token>/            the page that boots Trebol (embedded)
 //!   /<token>/trebol.js   the runtime, its fonts, desktop.js (embedded)
-//!   /<token>/<path>      anything else, read from the app's folder
+//!   /<token>/<path>      anything else, from the app: its folder, or a
+//!                        pack (pack.zig) read whole at the start
 //!
 //! One connection at a time, closed after each answer: the page asks for a
 //! handful of local files, so a thread per connection buys nothing.
 
 const std = @import("std");
 const assets = @import("assets");
+const pack = @import("pack.zig");
 const Io = std.Io;
 
 pub const Server = struct {
     io: Io,
     gpa: std.mem.Allocator,
-    app: Io.Dir,
+    app: union(enum) {
+        dir: Io.Dir,
+        /// The pack, and the file's bytes it points into.
+        pack: struct { pack: pack.Pack, bytes: []u8 },
+    },
     listener: Io.net.Server,
     token: [32]u8,
     /// http://127.0.0.1:<port>/<token>/ , zero-terminated for the webview
@@ -28,13 +34,30 @@ pub const Server = struct {
     thread: std.Thread,
 };
 
+/// The app is the folder at app_path, or the pack in the file there (a .pack
+/// file, or an executable with a pack at its end); error.NoPack when that
+/// file holds none.
 pub fn start(io: Io, gpa: std.mem.Allocator, app_path: []const u8) !*Server {
     const s = try gpa.create(Server);
     errdefer gpa.destroy(s);
     s.io = io;
     s.gpa = gpa;
-    s.app = try Io.Dir.cwd().openDir(io, app_path, .{});
-    errdefer s.app.close(io);
+    s.app = if (Io.Dir.cwd().openDir(io, app_path, .{})) |dir| .{ .dir = dir } else |e| switch (e) {
+        error.NotDir => app: {
+            const bytes = try Io.Dir.cwd().readFileAlloc(io, app_path, gpa, .limited(1 << 31));
+            errdefer gpa.free(bytes);
+            const p = try pack.find(gpa, bytes) orelse return error.NoPack;
+            break :app .{ .pack = .{ .pack = p, .bytes = bytes } };
+        },
+        else => return e,
+    };
+    errdefer switch (s.app) {
+        .dir => |d| d.close(io),
+        .pack => |p| {
+            p.pack.deinit(gpa);
+            gpa.free(p.bytes);
+        },
+    };
     const loopback = try Io.net.IpAddress.parseIp4("127.0.0.1", 0);
     s.listener = try loopback.listen(io, .{});
     errdefer s.listener.deinit(io);
@@ -72,9 +95,22 @@ fn serve(s: *Server, stream: Io.net.Stream) !void {
     const name = if (path.len == 0) "index.html" else path;
     if (assets.find(name)) |body| return send(&req, body, name);
     if (!safe(name)) return notFound(&req);
-    const body = s.app.readFileAlloc(s.io, name, s.gpa, .limited(64 << 20)) catch return notFound(&req);
-    defer s.gpa.free(body);
-    try send(&req, body, name);
+    switch (s.app) {
+        .pack => |p| try send(&req, p.pack.file(name) orelse return notFound(&req), name),
+        .dir => |dir| {
+            const body = dir.readFileAlloc(s.io, name, s.gpa, .limited(64 << 20)) catch return notFound(&req);
+            defer s.gpa.free(body);
+            try send(&req, body, name);
+        },
+    }
+}
+
+/// The title the pack carries, or "" (a folder carries none).
+pub fn title(s: *Server) []const u8 {
+    return switch (s.app) {
+        .dir => "",
+        .pack => |p| p.pack.title,
+    };
 }
 
 /// The path after /<token>/, without the query, or null when the token is wrong.
