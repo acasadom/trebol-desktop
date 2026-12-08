@@ -5,7 +5,7 @@
 Opens examples/hello, fills its form from an injected script, presses the
 button, and waits for the greeting that Trebol got from a Python callback to
 appear on screen. Then checks events: one sent before the window is up and
-one from another thread must both reach the screen through host/next. Last,
+one from another thread must both reach the screen through host/on, notes through host/next, and handlers must all be told and be removable with off. Last,
 values both ways (nested, unicode, a 70-bit int) and the errors a call can
 end in. Last, a slow function exposed with thread=True must leave the window
 free: a quick call and an event shown on screen both finish before it. Exits 0 when all pass, 1 otherwise.
@@ -74,6 +74,18 @@ addEventListener('load', () => {
       try { await window.__trebol_host(name, []); fails.push('no error'); }
       catch (e) { fails.push(String(e && e.message !== undefined ? e.message : e)); }
     }
+    await window.__trebol_host('send', ['note', 'smoke-note']);
+    await shown('smoke-note');
+    window.__trebol_host('mark', ['note']);
+    const got = [];
+    const a = window.__trebol_on('pair', d => got.push('a:' + d));
+    const b = window.__trebol_on('pair', d => got.push('b:' + d));
+    await window.__trebol_host('send', ['pair', 'two']);
+    await wait(() => got.length >= 2);
+    const off = [window.__trebol_off(a), window.__trebol_off(a)];
+    await window.__trebol_host('send', ['pair', 'three']);
+    await wait(() => got.includes('b:three'));
+    fails.push(JSON.stringify([got, off]));
     await window.__trebol_host('report', [text, JSON.stringify(echoed), fails, order]);
   })().catch(e => window.__trebol_host('report', ['FAIL ' + e.message, '', [], []]));
 });
@@ -100,6 +112,11 @@ def mark(what):
 @app.expose(name="from-thread")
 def from_thread():
     threading.Thread(target=lambda: app.emit("time", "smoke-thread")).start()
+
+
+@app.expose
+def send(name, data):
+    app.emit(name, data)
 
 
 @app.expose
@@ -169,7 +186,10 @@ want = {"got": {"a": [1, 2.5, True, None, 'ü€😀 "q" \\ \n'], "big": 2 ** 40
         "tuple": [1, "two"], "huge": float(2 ** 70), "unicode": "ü€😀\u2028<"}
 check("values both ways", echoed == want, echoed)
 fails = marks.get("fails", [])
-check("errors reach the app", len(fails) == 5
+check("early event kept for a handler (the clock), all handlers told, off", fails[-1:] == [json.dumps(
+    [["a:two", "b:two", "b:three"], [True, False]], separators=(",", ":"))], fails)
+check("a task waiting with host/next still gets its events", "note" in marks, marks)
+check("errors reach the app", len(fails) == 6
       and "LookupError: no host function named missing" in fails[0]
       and "ValueError: on purpose" in fails[1]
       and "TypeError: a set cannot go to the app" in fails[2]

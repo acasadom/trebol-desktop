@@ -147,23 +147,35 @@ Any Python thread can send the app an event:
 app.emit("time", time.strftime("%H:%M:%S"))   # False once the window is gone
 ```
 
-The app waits for events with `host/next`, which gives each as a map; a
-task waiting on it sleeps, with no polling:
+The app listens with `host/on`, which registers a function for the events of
+one name; it gets the event's data, and every handler of that name gets every
+such event. `host/on` gives a number, and `host/off` with it stops the handler:
+
+```
+id: host/on "time" func [data] [clock/text: data]
+host/off id
+```
+
+A task can also wait for events with `host/next`, which gives each as a map
+(`#(name: .. data: ..)`); a task waiting on it sleeps, with no polling:
 
 ```
 spawn [
     forever [
         event: host/next
-        if event/name = "time" [clock/text: event/data]
+        if event/name = "note" [note/text: event/data]
     ]
 ]
 ```
 
-Events sent before the page is up wait in the host, and events the app has not
-asked for yet wait in the page, in order; none is lost. With several tasks
-waiting, each event goes to one of them. `app.eval(js)` runs JavaScript in the
+Events sent before the page is up wait in the host, and events nobody wants
+yet wait in the page, in order; none is lost. An event waits until a handler
+for its name registers (it gets the waiting ones first) or a `host/next` asks
+for it. A name that has handlers goes to them and never to `host/next`; with
+several tasks waiting in `host/next`, each event goes to one of them.
+`app.eval(js)` runs JavaScript in the
 page, also from any thread. `examples/hello` shows a clock ticking in a Python
-thread.
+thread (`host/on`) and a note (`host/next`).
 
 ## Check
 
