@@ -17,7 +17,7 @@
 //! the Windows one to make a Windows app on a Mac. An executable that carries
 //! a pack (or sits in a bundle with one) shows its app whatever its arguments.
 //! With TREBOL_DEBUG set, the webview's developer tools are on and the
-//! address the window shows goes to stderr.
+//! app's origin (files.zig) goes to stderr.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -61,7 +61,10 @@ fn carried(io: Io, arena: std.mem.Allocator, debug: c_int) ?*host.Host {
     if (builtin.os.tag != .macos) return null;
     const dir = std.fs.path.dirname(self) orelse return null;
     if (!std.mem.eql(u8, std.fs.path.basename(dir), "MacOS")) return null;
-    const bundled = std.fs.path.joinZ(arena, &.{ dir, "..", "Resources", "app.pack" }) catch return null;
+    // Contents/Resources/app.pack, spelled so: the app's origin takes its
+    // name from the bundle around that path (files.zig).
+    const contents = std.fs.path.dirname(dir) orelse return null;
+    const bundled = std.fs.path.joinZ(arena, &.{ contents, "Resources", "app.pack" }) catch return null;
     return host.trebol_desktop_open(bundled, "", 960, 680, debug);
 }
 

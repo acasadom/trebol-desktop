@@ -13,7 +13,7 @@
 //!     post(app, js) runs js in the page, from any thread
 //!     emit(app, name, data) -> bool   sends the app an event, from any thread
 //!     quit(app)     ends run, from any thread
-//!     url(app) -> str                 the loopback address the window shows
+//!     url(app) -> str                 the app's origin, which the window shows
 //!     answer(app, id, ok, value) -> bool  ends a pending call, from any thread
 //!     pending       what a handler returns to answer later
 //!

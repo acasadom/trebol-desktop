@@ -14,10 +14,11 @@ build: ## The trebol-desktop executable (into zig-out/bin/)
 python: ## The Python extension module (into zig-out/python/)
 	zig build python -Doptimize=ReleaseSmall -Dpython-include="$(PYTHON_INCLUDE)" -Dpython-libs="$(PYTHON_LIBS)"
 
-smoke: build python ## The end-to-end checks: a window driven by a script, answered by Python; packs
+smoke: build python ## The end-to-end checks: a window driven by a script, answered by Python; the app's origin; packs
 	$(PYTHON) tests/smoke.py
 	zig-out/bin/trebol-desktop pack examples/hello zig-out/hello.pack
 	TREBOL_SMOKE_APP=zig-out/hello.pack $(PYTHON) tests/smoke.py
+	$(PYTHON) tests/origin.py
 	$(PYTHON) tests/packed.py
 
 test: ## The unit tests (no window)

@@ -4,9 +4,9 @@ A native window for Trebol apps, with no browser and no bundled engine. The
 window holds the system's own webview (WKWebView on macOS, WebView2 on
 Windows, WebKitGTK on Linux) through [webview/webview](https://github.com/webview/webview);
 Trebol runs inside it as the same JavaScript runtime the web uses. The host is
-written in Zig and does three things: opens the window, serves the app's files
-on a private loopback address, and carries calls and events between the app
-and the host. Python embeds it as an extension module, so the window lives
+written in Zig and does three things: opens the window, gives the webview the
+app's files itself, at an origin of the app's own (no server, no port), and
+carries calls and events between the app and the host. Python embeds it as an extension module, so the window lives
 inside the Python process and the app's data crosses as function calls, never
 over the network.
 
@@ -44,6 +44,29 @@ A folder with `app.trb`:
 
 The app talks to remote servers with Trebol's own http and websocket words,
 as it does in a browser.
+
+## The app's origin
+
+The window shows the app at `trebol://<name>/` on macOS and Linux, and at
+`https://<name>.trebol/` on Windows, where WebView2 lets a host answer only
+for http and https (no DNS knows the name: the host answers before any
+network). `<name>` is the app's file name without its extension, in lower
+case with `-` for anything but letters and digits: `examples/hello`,
+`hello.pack`, `hello.exe` and `Hello.app` are all `hello`, and `My Notes` is
+`my-notes`.
+
+The origin is the same every run, so what the app stores in the page
+(`localStorage`, IndexedDB, Trebol's grid column widths) is there the next
+time. Apps with other names keep apart, even when one Python program opens
+them. The same app opened twice shares its storage, as two tabs of a site do.
+Renaming the app's file moves it to a new, empty origin. The page is a secure
+context (`crypto.subtle` works) and talks to remote servers as any page
+does: they see its origin and must allow it (CORS). Being secure, it may not
+fetch plain `http://` from other machines, as no https page may (mixed
+content); `https://`, and `http://` to this machine (`localhost`,
+`127.0.0.1`), work.
+
+No port is opened: nothing outside the window can reach the app's files.
 
 ## One file
 
@@ -152,9 +175,14 @@ Python on screen; then checks an event sent before the window opened and one
 sent from a thread, values both ways, the errors a call ends in (their
 tracebacks on stderr are expected), and that a slow call in a thread leaves
 the window free: a quick call and an event finish before it. It runs that
-twice, on the folder and on the same app packed into a `.pack`, and then
-`tests/packed.py`: each kind of `pack` output must serve the folder's files
-byte for byte. `TREBOL_DESKTOP_NATIVE` points it at another build of the module.
+twice, on the folder and on the same app packed into a `.pack`. Then
+`tests/origin.py`: the page is at the app's origin, is a secure context, gets
+its files byte for byte and a 404 for a missing one, finds what the run before
+stored in `localStorage`, and a copy of the app under another name does not.
+Last, `tests/packed.py`: each kind of `pack` output must hold the folder's
+files byte for byte, at the origin named after it, and each executable must
+start at that origin. `TREBOL_DESKTOP_NATIVE` points them at another build of
+the module.
 
     tools/linux/check.sh
 
@@ -164,5 +192,5 @@ WebKitGTK and a virtual display, so a Mac or Windows machine can check Linux.
 ## Debugging
 
 `TREBOL_DEBUG=1` turns on the webview's developer tools and prints the
-address the window shows on stderr. Errors in the page
+app's origin on stderr. Errors in the page
 are printed on the host's stderr as `[app] ...`.
