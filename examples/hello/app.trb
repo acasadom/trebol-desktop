@@ -31,16 +31,22 @@ view compose [
         counted: text muted hidden
     ]
     global clock: text muted hidden
+    global note: text muted hidden
 ]
 
-; The host's events: a clock ticking in a Python thread.
+; The host's events: a clock ticking in a Python thread, told with host/on,
+; and notes, told by a task that waits with host/next.
 if host/desktop [
+    host/on "time" func [data] [
+        clock/text: join "The host's clock: " data
+        clock/hidden: false
+    ]
     spawn [
         forever [
             event: host/next
-            if event/name = "time" [
-                clock/text: join "The host's clock: " event/data
-                clock/hidden: false
+            if event/name = "note" [
+                note/text: join "Note from the host: " event/data
+                note/hidden: false
             ]
         ]
     ]

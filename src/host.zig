@@ -106,14 +106,33 @@ fn windowTitle(h: *Host, title: [*:0]const u8) [*:0]const u8 {
 /// Runs first in every page. The page's errors and console.error lines go to
 /// the host's stderr: a window has no console of its own to read them in.
 /// Events from the host queue here until the app asks for them with
-/// host/next (desktop.js); each goes to one waiting call, in order.
+/// host/next (desktop.js); each goes to one waiting call, in order. Handlers
+/// (host/on) get every event of their name, all of them; an event no handler
+/// wants yet stays in the queue until one registers.
 const init_js =
     \\(() => {
     \\  window.__trebol_desktop = true;
-    \\  const queue = [], waiting = [];
+    \\  const queue = [], waiting = [], handlers = new Map();
+    \\  let ids = 0;
+    \\  const run = (h, data) => { try { Promise.resolve(h(data)).catch(() => {}); } catch {} };
     \\  window.__trebol_event = (name, data) => {
+    \\    const hs = handlers.get(name);
+    \\    if (hs && hs.size) { for (const h of [...hs.values()]) run(h, data); return; }
     \\    const e = { name, data }, w = waiting.shift();
     \\    if (w) w(e); else queue.push(e);
+    \\  };
+    \\  window.__trebol_on = (name, handler) => {
+    \\    const id = ++ids;
+    \\    if (!handlers.has(name)) handlers.set(name, new Map());
+    \\    handlers.get(name).set(id, handler);
+    \\    for (let i = 0; i < queue.length;) {
+    \\      if (queue[i].name === name) run(handler, queue.splice(i, 1)[0].data); else i++;
+    \\    }
+    \\    return id;
+    \\  };
+    \\  window.__trebol_off = id => {
+    \\    for (const hs of handlers.values()) if (hs.delete(id)) return true;
+    \\    return false;
     \\  };
     \\  window.__trebol_next = () =>
     \\    queue.length ? Promise.resolve(queue.shift()) : new Promise(ok => waiting.push(ok));
