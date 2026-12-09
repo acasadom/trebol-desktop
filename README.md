@@ -177,6 +177,13 @@ several tasks waiting in `host/next`, each event goes to one of them.
 page, also from any thread. `examples/hello` shows a clock ticking in a Python
 thread (`host/on`) and a note (`host/next`).
 
+## Download
+
+Each release has one archive per platform (macOS arm64, Linux x86_64 and arm64, Windows x86_64 and
+arm64) and a `SHA256SUMS` file. A tag `vX.Y.Z` builds and publishes them (`.github/workflows/release.yml`);
+the notes are read from `release-notes/vX.Y.Z.md`, which must exist before the tag. The Trebol runtime comes
+from the version in `TREBOL_VERSION`.
+
 ## Check
 
     make test     # unit tests, no window
