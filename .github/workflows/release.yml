@@ -3,13 +3,15 @@ name: release
 # A tag v* builds the host for every platform and publishes one GitHub
 # release with one archive per platform. The notes are read from
 # release-notes/<tag>.md, which must be in the tagged commit.
-# Run by hand (workflow_dispatch) it only builds and keeps the archives as
+# Run by hand (workflow_dispatch) or by a pull request that changes the build it only builds and keeps the archives as
 # artifacts, to try the build without a release.
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'tools/package.sh']
 
 permissions:
   contents: read
