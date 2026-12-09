@@ -1,0 +1,112 @@
+name: release
+
+# A tag v* builds the host for every platform and publishes one GitHub
+# release with one archive per platform. The notes are read from
+# release-notes/<tag>.md, which must be in the tagged commit.
+# Run by hand (workflow_dispatch) it only builds and keeps the archives as
+# artifacts, to try the build without a release.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-arm64, os: macos-latest }
+          - { platform: linux-x86_64, os: ubuntu-latest }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm }
+          - { platform: windows-x86_64, os: windows-latest }
+          # built here, not run: no arm64 Windows runner for a private repo
+          - { platform: windows-arm64, os: windows-latest, target: aarch64-windows-gnu }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - name: Trebol version
+        run: echo "TREBOL_REF=$(cat TREBOL_VERSION)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+        with:
+          repository: acasadom/trebol
+          ref: ${{ env.TREBOL_REF }}
+          path: trebol
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.0
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Trebol runtime
+        run: |
+          (cd trebol && npm ci --ignore-scripts)
+          tools/sync-runtime.sh "$PWD/trebol"
+      - name: Python for arm64 Windows (headers and python3.lib)
+        if: matrix.target == 'aarch64-windows-gnu'
+        run: |
+          curl -fsSL -o py.zip https://www.nuget.org/api/v2/package/pythonarm64/3.12.8
+          mkdir pyarm && unzip -q py.zip -d pyarm
+          ls pyarm/tools pyarm/tools/libs
+          echo "PYARM=$PWD/pyarm/tools" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            zig build -Doptimize=ReleaseSmall -Dtarget=${{ matrix.target }} --prefix zig-out
+            zig build python -Doptimize=ReleaseSmall -Dtarget=${{ matrix.target }} --prefix zig-out \
+              -Dpython-include="$PYARM/include" -Dpython-libs="$PYARM/libs"
+          else
+            make build python PYTHON=python
+          fi
+          ls -l zig-out/bin zig-out/python
+      - name: Unit tests
+        if: matrix.target == ''
+        run: zig build test
+      - name: Package
+        run: |
+          version=${GITHUB_REF_NAME}
+          [ "${GITHUB_REF_TYPE}" = tag ] || version=dev
+          tools/package.sh "$version" "${{ matrix.platform }}" zig-out dist
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="release-notes/${GITHUB_REF_NAME}.md"
+          test -f "$notes" || { echo "missing $notes: write the release notes before tagging"; exit 1; }
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS && cd ..
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Trebol desktop ${GITHUB_REF_NAME#v}" --notes-file "$notes"
