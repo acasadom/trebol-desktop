@@ -1,7 +1,7 @@
 # trebol-desktop — usual development targets. Zig is the only real tool;
 # these are thin conveniences.
 
-.PHONY: build python smoke test clean
+.PHONY: build python wheel smoke test clean
 
 PYTHON ?= python3
 PYTHON_INCLUDE = $(shell $(PYTHON) -c "import sysconfig; print(sysconfig.get_paths()['include'])")
@@ -13,6 +13,11 @@ build: ## The trebol-desktop executable (into zig-out/bin/)
 
 python: ## The Python extension module (into zig-out/python/)
 	zig build python -Doptimize=ReleaseSmall -Dpython-include="$(PYTHON_INCLUDE)" -Dpython-libs="$(PYTHON_LIBS)"
+
+wheel: python ## The trebol-desktop wheel for this machine and the pure-Python trebol-designer wheel (into dist/)
+	$(PYTHON) tools/build_wheel.py --native zig-out/python/_native.abi3.so
+	designer/sync-app.sh
+	cd designer && $(PYTHON) -m pip wheel --no-deps -w ../dist .
 
 smoke: build python ## The end-to-end checks: a window driven by a script, answered by Python; the app's origin; packs
 	$(PYTHON) tests/smoke.py

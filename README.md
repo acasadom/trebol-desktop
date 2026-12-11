@@ -255,6 +255,19 @@ copies it (without its tests and its demo marker) into the package before a
 build. Checks: `designer/tests/test_files.py` (the file API) and
 `designer/tests/window.py` (the real window on a small project).
 
+## Wheels
+
+`make wheel PYTHON=python3.12` (Python 3.10+, for its headers) builds the
+native module and writes two wheels into `dist/`: `trebol_desktop-<v>-cp310-abi3-<platform>.whl`
+(one per platform, any Python 3.10+, because the module uses the limited API)
+and `trebol_designer-<v>-py3-none-any.whl` (pure Python, any system).
+`tools/build_wheel.py --native <module> --plat <tag>` packs an already built
+module for another platform (`macosx_11_0_arm64`, `macosx_10_13_x86_64`,
+`manylinux_2_28_x86_64`, `manylinux_2_28_aarch64`, `win_amd64`); it needs no
+build backend. Checked on macOS arm64: both wheels installed in a clean
+venv open the designer window. The Linux and Windows wheels are not built in CI yet,
+and a Linux wheel needs GTK 3 and WebKitGTK installed on the user's system.
+
 ## Check
 
     make test     # unit tests, no window
