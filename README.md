@@ -297,3 +297,10 @@ WebKitGTK and a virtual display, so a Mac or Windows machine can check Linux.
 `TREBOL_DEBUG=1` turns on the webview's developer tools and prints the
 app's origin on stderr. Errors in the page
 are printed on the host's stderr as `[app] ...`.
+
+## License
+
+Apache-2.0, see `LICENSE`. The host compiles in code from other projects, each
+under its own licence: [webview/webview](https://github.com/webview/webview)
+(MIT, `vendor/webview/LICENSE`) and the WebView2 SDK header (BSD,
+`vendor/webview2/LICENSE.txt`). The Trebol runtime it embeds is Apache-2.0.
