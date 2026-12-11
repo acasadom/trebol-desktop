@@ -32,6 +32,10 @@ void trebol_scheme_prepare(void *files);
 // files.zig's url. Returns 0, or 1 when it cannot.
 int trebol_scheme_attach(void *view, void *files, const char *origin);
 
+// macOS and Linux: lets the window's view save files (a link with `download`, an attachment).
+// Windows: WebView2 saves with its own dialog.
+void trebol_downloads_attach(void *view);
+
 #ifdef __cplusplus
 }
 #endif

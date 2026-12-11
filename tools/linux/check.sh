@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the host and the Python module for Linux and runs the unit tests, tests/smoke.py (on the
-# folder and on a .pack), tests/origin.py and tests/packed.py in a container with
+# folder and on a .pack), tests/origin.py, tests/download.py and tests/packed.py in a container with
 # WebKitGTK and a virtual display, for the machine's own architecture.
 # Needs Docker. Output in zig-out-linux/.
 #   tools/linux/check.sh
@@ -23,5 +23,6 @@ docker run --rm -v "$here":/src \
       python3 tests/smoke.py &&
       TREBOL_SMOKE_APP=/src/zig-out-linux/hello.pack python3 tests/smoke.py &&
       python3 tests/origin.py &&
+      python3 tests/download.py &&
       python3 tests/packed.py /src/zig-out-linux/bin/trebol-desktop" 2>&1 |
       grep -v -e "DRI3" -e "AT-SPI"'
