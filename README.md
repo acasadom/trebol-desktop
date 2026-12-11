@@ -177,6 +177,32 @@ several tasks waiting in `host/next`, each event goes to one of them.
 page, also from any thread. `examples/hello` shows a clock ticking in a Python
 thread (`host/on`) and a note (`host/next`).
 
+## A Python server in the same process
+
+    app = App("ui/", asgi=fastapi_app)
+
+`asgi` is any ASGI app: FastAPI, Starlette, Django (ASGI), or a bare
+`async def app(scope, receive, send)`. Flask and other WSGI apps go through
+`a2wsgi.WSGIMiddleware` first. The page's requests to its own origin are
+answered by that app, inside this process, with no port and no socket: nothing
+else on the machine can reach the API. In the Trebol app nothing changes: a
+`fetch /api/orders` is the same call as against a server.
+
+- A GET for a file of the app is that file; any other request goes to the app.
+- `fetch`, `XMLHttpRequest` (Trebol uses it when `progress` is given) and
+  `WebSocket` are covered. Upload progress is reported once, when the body has
+  been handed to the app. Streaming responses (server-sent events) arrive as the
+  app writes them; aborting a request tells the app (`http.disconnect`).
+- The app runs on an event loop of its own, in a thread; lifespan startup and
+  shutdown run with the window.
+- Cookies the server sets live in a jar of the app's own: the page never sees
+  them (as with `HttpOnly`) and they go back on each later request.
+- Other origins are left to the webview.
+- Not covered: media the browser loads by itself (`<img src="/api/photo">`,
+  `<video>`), since those do not go through `fetch`.
+
+`tests/asgi.py` checks all of it against a hand-written ASGI app.
+
 ## Saving files
 
 Trebol's `download` works in the window: the system asks where the file goes

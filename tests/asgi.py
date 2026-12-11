@@ -20,7 +20,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "python"))
 from trebol_desktop import App  # noqa: E402
 
-seen = {"lifespan": [], "disconnected": threading.Event(), "ports": 0}
+seen = {"lifespan": [], "disconnected": threading.Event(), "ws-gone": threading.Event(), "ports": 0}
 
 
 async def asgi(scope, receive, send):
@@ -33,6 +33,26 @@ async def asgi(scope, receive, send):
                 return
     path = scope["path"]
     headers = dict(scope["headers"])
+    if scope["type"] == "websocket":
+        await receive()  # websocket.connect
+        if path == "/ws/refuse":
+            await send({"type": "websocket.close", "code": 4403})
+            return
+        await send({"type": "websocket.accept", "subprotocol": scope["subprotocols"][0] if scope["subprotocols"] else None})
+        await send({"type": "websocket.send", "text": "hello " + scope["query_string"].decode() + " " + headers.get(b"cookie", b"nocookie").decode()})
+        while True:
+            m = await receive()
+            if m["type"] == "websocket.disconnect":
+                seen["ws-disconnect"] = m.get("code")
+                seen["ws-gone"].set()
+                return
+            if m.get("bytes") is not None:
+                await send({"type": "websocket.send", "bytes": m["bytes"][::-1]})
+            elif m["text"] == "bye":
+                await send({"type": "websocket.close", "code": 4001})
+                return
+            else:
+                await send({"type": "websocket.send", "text": m["text"].upper()})
 
     async def body():
         out = b""
@@ -115,6 +135,60 @@ addEventListener('load', () => setTimeout(async () => {
   await run('redirect', async () => (await fetch('/api/old')).json());
   await run('missing', async () => text(await fetch('/nothing')));
   await run('file', async () => text(await fetch('/app.trb')));
+  const xhr = (method, url, body, type, headers = {}) => new Promise(resolve => {
+    const x = new XMLHttpRequest(), log = [];
+    x.open(method, url);
+    for (const k in headers) x.setRequestHeader(k, headers[k]);
+    x.withCredentials = true;
+    x.responseType = type;
+    x.upload.onprogress = e => log.push('up ' + e.loaded + '/' + e.total);
+    x.onprogress = e => log.push('down');
+    x.onload = () => resolve({ status: x.status, ct: x.getResponseHeader('content-type'), log,
+      body: type === 'arraybuffer' ? [...new Uint8Array(x.response)].map(b => b.toString(16)).join('') : x.response,
+      all: x.getAllResponseHeaders().toLowerCase().includes('content-type: application/json') });
+    x.onerror = () => resolve('error');
+    x.onabort = () => resolve('abort');
+    x.send(body);
+  });
+  await run('xhr-get', () => xhr('GET', '/api/echo?q=1', null, 'json'));
+  await run('xhr-post', () => xhr('POST', '/api/echo', new Uint8Array([1, 2, 3]), 'arraybuffer', { 'content-type': 'application/octet-stream' }));
+  await run('xhr-file', () => xhr('GET', '/app.trb', null, 'text'));
+  await run('xhr-abort', () => new Promise(resolve => {
+    const x = new XMLHttpRequest();
+    x.open('GET', '/api/forever');
+    x.onprogress = () => x.abort();
+    x.onabort = () => resolve('abort');
+    x.onerror = () => resolve('error');
+    x.send();
+  }));
+  await run('xhr-other', () => new Promise(resolve => {
+    const x = new XMLHttpRequest();
+    x.open('GET', 'https://invalid.invalid/');
+    x.onload = () => resolve('loaded');
+    x.onerror = () => resolve('error');
+    x.send();
+  }));
+  const socket = (path, protocols) => new Promise(resolve => {
+    const w = new WebSocket('ws://' + location.host + path, protocols), log = [];
+    w.binaryType = 'arraybuffer';
+    w.onerror = () => log.push('error');
+    w.onclose = e => { log.push('close ' + e.code); resolve(log); };
+    w.onopen = () => {
+      log.push('open ' + w.protocol);
+      w.send('abc');
+      w.send(new Uint8Array([1, 2, 3]));
+      w.send('bye');
+    };
+    w.onmessage = e => log.push(typeof e.data === 'string' ? e.data : 'bin ' + [...new Uint8Array(e.data)].join());
+  });
+  await run('ws-talk', () => socket('/ws/echo?x=1', ['chat']));
+  await run('ws-refused', () => socket('/ws/refuse'));
+  await run('ws-client-close', () => new Promise(resolve => {
+    const w = new WebSocket('ws://' + location.host + '/ws/echo');
+    const log = [];
+    w.onmessage = () => w.close(3001);
+    w.onclose = e => resolve([w.readyState, e.code]);
+  }));
   await run('other-origin', async () => { try { await fetch('https://invalid.invalid/'); return 'no error'; } catch { return 'failed'; } });
   window.__trebol_host('report', [r]);
 }, 300));
@@ -169,6 +243,19 @@ check("a redirect is followed", r.get("redirect", {}).get("query") == "moved=1",
 check("an unknown route is the app's 404", r.get("missing") == [404, "no such route"], r.get("missing"))
 check("a file of the app is still the file", r.get("file") == [200, APP], r.get("file"))
 check("other origins are left alone", r.get("other-origin") == "failed", r.get("other-origin"))
+check("XHR GET: json response, headers, progress", r.get("xhr-get", {}).get("status") == 200
+      and r["xhr-get"].get("body", {}).get("query") == "q=1" and r["xhr-get"].get("all") is True
+      and "down" in r["xhr-get"].get("log", []), r.get("xhr-get"))
+check("XHR POST: body byte for byte, upload progress", r.get("xhr-post", {}).get("status") == 200
+      and r["xhr-post"].get("log", [])[:1] == ["up 3/3"] and '"hex": "010203"'.encode().hex() in r["xhr-post"].get("body", ""), r.get("xhr-post"))
+check("XHR reads a file of the app", r.get("xhr-file") is not None and r["xhr-file"].get("body") == APP, r.get("xhr-file"))
+check("XHR abort", r.get("xhr-abort") == "abort", r.get("xhr-abort"))
+check("XHR to another origin is the real one", r.get("xhr-other") == "error", r.get("xhr-other"))
+check("a websocket talks both ways, text and binary, with subprotocol and cookies",
+      r.get("ws-talk") == ["open chat", "hello x=1 theme=dark", "ABC", "bin 3,2,1", "close 4001"], r.get("ws-talk"))
+check("a refused websocket is an error and a close", r.get("ws-refused") == ["error", "close 1006"] or r.get("ws-refused") == ["error", "close 4403"], r.get("ws-refused"))
+check("the page closing a websocket tells the app", r.get("ws-client-close") == [3, 3001]
+      and seen["ws-gone"].wait(5) and seen.get("ws-disconnect") == 3001, (r.get("ws-client-close"), seen.get("ws-disconnect")))
 check("lifespan started and stopped", seen["lifespan"] == ["lifespan.startup", "lifespan.shutdown"], seen["lifespan"])
 sys.stdout.flush()
 os._exit(0 if all(checks) and checks else 1)

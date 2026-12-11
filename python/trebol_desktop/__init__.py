@@ -147,6 +147,15 @@ class App:
         if name == "__asgi-cancel" and self._bridge is not None:
             self._bridge.cancel(args[0])
             return None
+        if name == "__ws-open" and self._bridge is not None:
+            self._bridge.ws_open(id, args[0])
+            return _native.pending
+        if name == "__ws-send" and self._bridge is not None:
+            self._bridge.ws_send(*args)
+            return None
+        if name == "__ws-close" and self._bridge is not None:
+            self._bridge.ws_close(args[0], args[1])
+            return None
         fn, threaded = self._functions.get(name, (None, False))
         if fn is None:
             raise LookupError(f"no host function named {name}")

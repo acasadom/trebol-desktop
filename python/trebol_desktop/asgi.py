@@ -60,6 +60,7 @@ class Bridge:
         self._emit = emit      # (event name, data)
         self._cookies = Cookies()
         self._open = {}        # request id -> its disconnect event
+        self._socks = {}       # websocket id -> its inbox (asyncio.Queue)
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
         self._thread.start()
@@ -113,6 +114,8 @@ class Bridge:
                     pass
             for gone in self._open.values():
                 gone.set()
+            for inbox in self._socks.values():
+                inbox.put_nowait({"type": "websocket.disconnect", "code": 1001})
         try:
             asyncio.run_coroutine_threadsafe(stop(), self._loop).result(10)
         except Exception:
@@ -202,3 +205,90 @@ class Bridge:
         finally:
             self._open.pop(rid, None)
             gone.set()
+
+    # -- websockets ---------------------------------------------------------
+
+    def ws_open(self, call_id, req):
+        """Starts a websocket; the call is answered when the app accepts or closes."""
+        asyncio.run_coroutine_threadsafe(self._ws(call_id, req), self._loop)
+
+    def ws_send(self, sid, data, binary):
+        def go():
+            inbox = self._socks.get(sid)
+            if inbox is not None:
+                inbox.put_nowait({"type": "websocket.receive", "bytes": base64.b64decode(data)} if binary
+                                 else {"type": "websocket.receive", "text": data})
+        self._loop.call_soon_threadsafe(go)
+
+    def ws_close(self, sid, code):
+        def go():
+            inbox = self._socks.get(sid)
+            if inbox is not None:
+                inbox.put_nowait({"type": "websocket.disconnect", "code": code})
+        self._loop.call_soon_threadsafe(go)
+
+    async def _ws(self, call_id, req):
+        sid = req["id"]
+        inbox = asyncio.Queue()
+        self._socks[sid] = inbox
+        inbox.put_nowait({"type": "websocket.connect"})
+        headers = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in req["headers"]]
+        cookie = self._cookies.header(req["path"])
+        if cookie and not any(k == b"cookie" for k, _ in headers):
+            headers.append((b"cookie", cookie.encode("latin-1")))
+        host = next((v.decode("latin-1") for k, v in headers if k == b"host"), self._name)
+        scope = {
+            "type": "websocket", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
+            "scheme": "wss", "path": req["path"], "raw_path": req["path"].encode("latin-1", "replace"),
+            "query_string": req["query"].encode("latin-1"), "root_path": "", "headers": headers,
+            "client": ("127.0.0.1", 0), "server": (host, 443), "subprotocols": list(req.get("protocols", [])),
+        }
+        state = {"answered": False, "closed": False}
+
+        def answer(value):
+            if not state["answered"]:
+                state["answered"] = True
+                self._answer(call_id, True, value)
+
+        async def receive():
+            return await inbox.get()
+
+        async def send(message):
+            kind = message["type"]
+            if kind == "websocket.accept":
+                for k, v in message.get("headers", []):
+                    if k.decode("latin-1").lower() == "set-cookie":
+                        self._cookies.store(v.decode("latin-1"))
+                answer({"accepted": True, "protocol": message.get("subprotocol") or ""})
+            elif kind == "websocket.close":
+                if state["closed"]:
+                    return
+                state["closed"] = True
+                code = message.get("code", 1000)
+                if not state["answered"]:
+                    answer({"accepted": False, "code": 1006 if code == 1000 else code})
+                else:
+                    self._emit("__ws", {"id": sid, "type": "close", "code": code, "reason": message.get("reason") or ""})
+            elif kind == "websocket.send" and state["answered"] and not state["closed"]:
+                if message.get("bytes") is not None:
+                    data = base64.b64encode(message["bytes"]).decode("ascii")
+                    self._emit("__ws", {"id": sid, "type": "message", "data": data, "binary": True})
+                else:
+                    self._emit("__ws", {"id": sid, "type": "message", "data": message.get("text") or "", "binary": False})
+
+        try:
+            await self._asgi(scope, receive, send)
+        except BaseException as e:
+            if not isinstance(e, asyncio.CancelledError):
+                traceback.print_exc(file=sys.stderr)
+            answer({"accepted": False, "code": 1011})
+            if not state["closed"]:
+                state["closed"] = True
+                self._emit("__ws", {"id": sid, "type": "close", "code": 1011, "reason": ""})
+        else:
+            answer({"accepted": False, "code": 1006})
+            if not state["closed"]:
+                state["closed"] = True
+                self._emit("__ws", {"id": sid, "type": "close", "code": 1000, "reason": ""})
+        finally:
+            self._socks.pop(sid, None)
