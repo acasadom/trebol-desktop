@@ -9,7 +9,6 @@
 
 static gboolean destination(WebKitDownload *download, gchar *suggested, gpointer unused) {
   (void)unused;
-  if (getenv("TREBOL_DOWNLOAD_DEBUG")) g_printerr("download: decide-destination suggested=%s\n", suggested ? suggested : "(null)");
   // Checks and unattended runs: no dialog, the file goes to this folder.
   const char *folder = getenv("TREBOL_DOWNLOAD_DIR");
   char *path = NULL;
@@ -39,18 +38,10 @@ static gboolean destination(WebKitDownload *download, gchar *suggested, gpointer
   return TRUE;
 }
 
-static void failed(WebKitDownload *download, GError *error, gpointer unused) {
-  (void)download;
-  (void)unused;
-  g_printerr("download: failed: %s\n", error ? error->message : "(no error)");
-}
-
 static void started(WebKitWebContext *context, WebKitDownload *download, gpointer unused) {
   (void)context;
   (void)unused;
-  if (getenv("TREBOL_DOWNLOAD_DEBUG")) g_printerr("download: started\n");
   g_signal_connect(download, "decide-destination", G_CALLBACK(destination), NULL);
-  g_signal_connect(download, "failed", G_CALLBACK(failed), NULL);
 }
 
 void trebol_downloads_attach(void *view) {

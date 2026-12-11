@@ -59,7 +59,8 @@ jobs:
             python tests/smoke.py &&
             TREBOL_SMOKE_APP=zig-out/hello.pack python tests/smoke.py &&
             python tests/origin.py &&
-            TREBOL_DOWNLOAD_DEBUG=1 python tests/download.py &&
+            python tests/asgi.py &&
+            python tests/download.py &&
             python tests/packed.py'
       - name: Smoke (Windows)
         if: runner.os == 'Windows'
