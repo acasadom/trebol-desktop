@@ -21,6 +21,7 @@ smoke: build python ## The end-to-end checks: a window driven by a script, answe
 	$(PYTHON) tests/origin.py
 	$(PYTHON) tests/asgi.py
 	$(PYTHON) tests/download.py
+	$(PYTHON) tests/server.py
 	$(PYTHON) tests/packed.py
 
 test: ## The unit tests (no window)

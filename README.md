@@ -205,6 +205,24 @@ else on the machine can reach the API. In the Trebol app nothing changes: a
 
 `tests/asgi.py` checks all of it against a hand-written ASGI app.
 
+## A remote server
+
+An app that talks to a server somewhere else runs as its client:
+
+    trebol-desktop app/ --server https://api.example.com
+    App("app/", server="https://api.example.com").run()
+
+The page's requests to its own origin (`fetch`, `XMLHttpRequest`, `WebSocket`, and the addresses of pictures,
+videos and backdrops) go to that address, with the path kept: `/api/x` is `https://api.example.com/api/x`
+(a path in the address is put in front). A GET or HEAD for a file of the app is still the file. A packed app
+takes `--server` too, and `asgi=` and `server=` cannot be given together.
+
+The browser does the request, so the server must allow the app's origin (`trebol://<name>`, or
+`https://<name>.trebol` on Windows) with CORS: `Access-Control-Allow-Origin` and, for a request with a header
+such as `Authorization`, the preflight answer. Cookies of the server are not kept for an origin that is not the
+server's (WebKit blocks them): authenticate with a header. An `XMLHttpRequest` GET of a file of the app that
+was not fetched before goes to the server. `tests/server.py` checks all of it.
+
 ## Saving files
 
 Trebol's `download` works in the window: the system asks where the file goes
@@ -228,7 +246,7 @@ twice, on the folder and on the same app packed into a `.pack`. Then
 `tests/origin.py`: the page is at the app's origin, is a secure context, gets
 its files byte for byte and a 404 for a missing one, finds what the run before
 stored in `localStorage`, and a copy of the app under another name does not.
-Last, `tests/packed.py`: each kind of `pack` output must hold the folder's
+Then `tests/server.py` (a remote server, see above). Last, `tests/packed.py`: each kind of `pack` output must hold the folder's
 files byte for byte, at the origin named after it, and each executable must
 start at that origin. `TREBOL_DESKTOP_NATIVE` points them at another build of
 the module.

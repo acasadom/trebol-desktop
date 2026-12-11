@@ -61,6 +61,7 @@ jobs:
             python tests/origin.py &&
             python tests/asgi.py &&
             python tests/download.py &&
+            python tests/server.py &&
             python tests/packed.py'
       - name: Smoke (Windows)
         if: runner.os == 'Windows'
@@ -70,4 +71,5 @@ jobs:
           TREBOL_SMOKE_APP=zig-out/hello.pack timeout 120 python tests/smoke.py
           timeout 180 python tests/origin.py
           timeout 180 python tests/asgi.py
+          timeout 180 python tests/server.py
           timeout 180 python tests/packed.py
