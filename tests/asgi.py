@@ -214,7 +214,7 @@ addEventListener('load', () => setTimeout(async () => {
 
 folder = tempfile.mkdtemp()
 APP = 'Trebol [title: "asgi"]\nview [text "asgi" image %api/pic.svg "a picture" 30x20 image %logo.svg "a file" 30x20]\n'
-with open(os.path.join(folder, "app.trb"), "w") as f:
+with open(os.path.join(folder, "app.trb"), "w", newline="") as f:
     f.write(APP)
 with open(os.path.join(folder, "logo.svg"), "w") as f:
     f.write('<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"/>')

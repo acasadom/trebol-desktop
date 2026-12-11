@@ -15,7 +15,7 @@ python: ## The Python extension module (into zig-out/python/)
 	zig build python -Doptimize=ReleaseSmall -Dpython-include="$(PYTHON_INCLUDE)" -Dpython-libs="$(PYTHON_LIBS)"
 
 wheel: python ## The trebol-desktop wheel for this machine and the pure-Python trebol-designer wheel (into dist/)
-	$(PYTHON) tools/build_wheel.py --native zig-out/python/_native.abi3.so
+	$(PYTHON) tools/build_wheel.py --native "$$(ls zig-out/python/_native.* | head -1)"
 	designer/sync-app.sh
 	cd designer && $(PYTHON) -m pip wheel --no-deps -w ../dist .
 

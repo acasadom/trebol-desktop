@@ -32,7 +32,7 @@ view [
 
 folder = tempfile.mkdtemp()
 out = tempfile.mkdtemp()
-with open(os.path.join(folder, "app.trb"), "w") as f:
+with open(os.path.join(folder, "app.trb"), "w", newline="") as f:
     f.write(APP)
 os.environ["TREBOL_DOWNLOAD_DIR"] = out
 

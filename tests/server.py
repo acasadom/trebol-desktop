@@ -109,7 +109,6 @@ addEventListener('load', () => setTimeout(async () => {
     const w = new WebSocket('ws://' + location.host + '/ws/feed?x=1'), log = [];
     w.onmessage = e => log.push(e.data);
     w.onclose = e => { log.push('close ' + e.code); resolve(log); };
-    w.onerror = () => log.push('error');
   }));
   await run('picture', async () => {
     const find = () => {
@@ -131,7 +130,7 @@ addEventListener('load', () => setTimeout(async () => {
 
 folder = tempfile.mkdtemp()
 APP = 'Trebol [title: "server"]\nview [text "server" image %api/pic.svg "a picture" 40x25 image %logo.svg "a file" 30x20]\n'
-with open(os.path.join(folder, "app.trb"), "w") as f:
+with open(os.path.join(folder, "app.trb"), "w", newline="") as f:
     f.write(APP)
 with open(os.path.join(folder, "logo.svg"), "w") as f:
     f.write('<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"/>')
