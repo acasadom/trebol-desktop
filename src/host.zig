@@ -33,6 +33,7 @@ const macos = @import("macos.zig");
 /// The URL scheme handlers in src/scheme/ (scheme.h).
 const scheme = struct {
     extern fn trebol_scheme_prepare(files: *anyopaque) void;
+    extern fn trebol_downloads_attach(view: ?*anyopaque) void;
     extern fn trebol_scheme_attach(view: ?*anyopaque, files: *anyopaque, origin: [*:0]const u8) c_int;
 };
 
@@ -78,6 +79,9 @@ pub export fn trebol_desktop_open(app_path: [*:0]const u8, title: [*:0]const u8,
         gpa.destroy(h);
         return null;
     };
+    if (builtin.os.tag != .windows) {
+        scheme.trebol_downloads_attach(wv.webview_get_native_handle(h.view, wv.handle_browser_controller));
+    }
     if (builtin.os.tag != .macos) {
         const view = wv.webview_get_native_handle(h.view, wv.handle_browser_controller);
         if (scheme.trebol_scheme_attach(view, h.files, h.files.url.ptr) != 0) {

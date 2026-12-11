@@ -177,6 +177,15 @@ several tasks waiting in `host/next`, each event goes to one of them.
 page, also from any thread. `examples/hello` shows a clock ticking in a Python
 thread (`host/on`) and a note (`host/next`).
 
+## Saving files
+
+Trebol's `download` works in the window: the system asks where the file goes
+(a save panel on macOS, a dialog on Linux; WebView2 uses its own on Windows,
+which has not been tried). Two downloads started in the same instant lose the
+first one (WebKit); one per click is fine. With `TREBOL_DOWNLOAD_DIR` set, a
+download goes straight to that folder with the name the app gave, no panel:
+that is what `tests/download.py` uses.
+
 ## Check
 
     make test     # unit tests, no window

@@ -66,8 +66,14 @@ fn hostModule(b: *std.Build, root: []const u8, target: std.Build.ResolvedTarget,
     // The app's origin, answered by the host (src/scheme/scheme.h).
     m.addIncludePath(b.path("src/scheme"));
     switch (target.result.os.tag) {
-        .macos => m.addCSourceFile(.{ .file = b.path("src/scheme/macos.m"), .flags = &.{"-fno-objc-arc"} }),
-        .linux => m.addCSourceFile(.{ .file = b.path("src/scheme/linux.c") }),
+        .macos => {
+            m.addCSourceFile(.{ .file = b.path("src/scheme/macos.m"), .flags = &.{"-fno-objc-arc"} });
+            m.addCSourceFile(.{ .file = b.path("src/scheme/downloads.m"), .flags = &.{"-fno-objc-arc"} });
+        },
+        .linux => {
+            m.addCSourceFile(.{ .file = b.path("src/scheme/linux.c") });
+            m.addCSourceFile(.{ .file = b.path("src/scheme/downloads.c") });
+        },
         .windows => m.addCSourceFile(.{ .file = b.path("src/scheme/windows.cc"), .flags = &.{"-std=c++14"} }),
         else => {},
     }
@@ -75,6 +81,7 @@ fn hostModule(b: *std.Build, root: []const u8, target: std.Build.ResolvedTarget,
         .macos => {
             m.linkFramework("WebKit", .{});
             m.linkFramework("Foundation", .{});
+            m.linkFramework("AppKit", .{});
             m.linkSystemLibrary("objc", .{});
         },
         .linux => {
