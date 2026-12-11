@@ -23,6 +23,8 @@ smoke: build python ## The end-to-end checks: a window driven by a script, answe
 	$(PYTHON) tests/download.py
 	$(PYTHON) tests/server.py
 	$(PYTHON) tests/packed.py
+	$(PYTHON) designer/tests/test_files.py
+	$(PYTHON) designer/tests/window.py
 
 test: ## The unit tests (no window)
 	zig build test

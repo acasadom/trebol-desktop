@@ -232,6 +232,29 @@ first one (WebKit); one per click is fine. With `TREBOL_DOWNLOAD_DIR` set, a
 download goes straight to that folder with the name the app gave, no panel:
 that is what `tests/download.py` uses.
 
+## The designer
+
+`designer/` is a second Python package, `trebol-designer`: the visual
+designer of Trebol (trebol-dev's app) in a native window, for the project in a
+folder:
+
+    pip install trebol-designer
+    trebol-designer path/to/project
+
+It is pure Python (one wheel for every system) and depends on
+`trebol-desktop`. The designer reads and writes the project's `.trb` files
+through three requests (`/api/files.json`, `/api/file`, `/api/package`) that
+`designer/trebol_designer/files.py` answers as an ASGI app in the same
+process (see "A Python server in the same process"): no port is open, and only
+a page of the designer, which sends `X-Trebol-Dev: 1`, may ask. A save names
+the version it read (`?base=`) and a file changed outside is not overwritten.
+
+The designer's app is trebol-dev's `app/` folder at the version in
+`designer/TREBOL_DEV_VERSION`; `designer/sync-app.sh [path-to-trebol-dev]`
+copies it (without its tests and its demo marker) into the package before a
+build. Checks: `designer/tests/test_files.py` (the file API) and
+`designer/tests/window.py` (the real window on a small project).
+
 ## Check
 
     make test     # unit tests, no window
