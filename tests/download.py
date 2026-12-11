@@ -66,5 +66,7 @@ for name, want in WANT.items():
     good = got == want
     ok = ok and good
     print("PASS" if good else "FAIL", "download", name, "" if good else repr(got))
+if not ok:
+    print("files in the download folder:", sorted(os.listdir(out)))
 sys.stdout.flush()
 os._exit(0 if ok else 1)
