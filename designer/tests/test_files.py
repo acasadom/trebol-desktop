@@ -88,6 +88,7 @@ class Files(unittest.TestCase):
         self.assertEqual(run(call(self.app, "PUT", "/api/file", "path=node_modules/p/m.trb", b"z"))["status"], 400)
         self.assertEqual(json.loads(run(call(self.app, "GET", "/api/package", "name=../x"))["body"]), {"path": ""})
 
+    @unittest.skipIf(os.name == "nt", "a folder's mode does not stop writes on Windows")
     def test_unwritable(self):
         os.chmod(os.path.join(self.root, "sub"), 0o500)
         try:
