@@ -263,10 +263,12 @@ native module and writes two wheels into `dist/`: `trebol_desktop-<v>-cp310-abi3
 and `trebol_designer-<v>-py3-none-any.whl` (pure Python, any system).
 `tools/build_wheel.py --native <module> --plat <tag>` packs an already built
 module for another platform (`macosx_11_0_arm64`, `macosx_10_13_x86_64`,
-`manylinux_2_28_x86_64`, `manylinux_2_28_aarch64`, `win_amd64`); it needs no
+`manylinux_2_35_x86_64`, `manylinux_2_35_aarch64`, `win_amd64`); it needs no
 build backend. Checked on macOS arm64: both wheels installed in a clean
-venv open the designer window. The Linux and Windows wheels are not built in CI yet,
-and a Linux wheel needs GTK 3 and WebKitGTK installed on the user's system.
+venv open the designer window. CI (`wheels.yml`) builds the Linux (x86_64, arm64)
+and Windows (x86_64) wheels and does the same check on each. Linux wheels are built
+on Ubuntu 22.04, so they ask for glibc 2.35 or newer, and a Linux system needs
+GTK 3 and WebKitGTK 4.1 installed (`libwebkit2gtk-4.1-0`).
 
 ## Check
 

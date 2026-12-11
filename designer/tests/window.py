@@ -8,8 +8,10 @@ import json, os, sys, tempfile, threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
-sys.path.insert(0, os.path.join(ROOT, "python"))
-sys.path.insert(0, os.path.join(HERE, ".."))
+if not os.environ.get("TREBOL_INSTALLED"):  # TREBOL_INSTALLED=1: use the installed wheels, not this tree
+    sys.path.insert(0, os.path.join(ROOT, "python"))
+    sys.path.insert(0, os.path.join(HERE, ".."))
+import trebol_designer  # noqa: E402
 from trebol_desktop import App  # noqa: E402
 from trebol_designer.files import make_app  # noqa: E402
 
@@ -29,7 +31,7 @@ PAGE = r"""
 with tempfile.TemporaryDirectory(prefix="designer-probe") as project:
     with open(os.path.join(project, "screen.trb"), "w") as f:
         f.write('Trebol [title: "probe"]\n\nview [text "Hello from the probe"]\n')
-    app_dir = os.path.join(HERE, "..", "trebol_designer", "app")
+    app_dir = os.path.join(os.path.dirname(trebol_designer.__file__), "app")
     app = App(app_dir, asgi=make_app(project))
     app.init("addEventListener('load', () => {" + PAGE + "});")
     result = {}
