@@ -90,6 +90,8 @@ async def asgi(scope, receive, send):
         while (await receive())["type"] != "http.disconnect":
             pass
         seen["disconnected"].set()
+    elif path == "/api/pic.svg":
+        await reply(200, b'<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20"/></svg>', kind=b"image/svg+xml")
     elif path == "/api/boom":
         raise ValueError("on purpose")
     elif path == "/api/old":
@@ -189,15 +191,33 @@ addEventListener('load', () => setTimeout(async () => {
     w.onmessage = () => w.close(3001);
     w.onclose = e => resolve([w.readyState, e.code]);
   }));
+  await run('picture', async () => {
+    const find = () => {
+      const all = [];
+      const walk = root => root.querySelectorAll('*').forEach(e => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+      walk(document);
+      return all.filter(e => e.tagName === 'IMG');
+    };
+    for (let i = 0; i < 100; i++) {
+      const imgs = find();
+      if (imgs.length === 2 && imgs[0].src.startsWith('blob:') && imgs[0].naturalWidth > 0) {
+        return [imgs[0].naturalWidth, imgs[1].getAttribute('src')];
+      }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    return find().map(i => i.getAttribute('src'));
+  });
   await run('other-origin', async () => { try { await fetch('https://invalid.invalid/'); return 'no error'; } catch { return 'failed'; } });
   window.__trebol_host('report', [r]);
 }, 300));
 """
 
 folder = tempfile.mkdtemp()
-APP = 'Trebol [title: "asgi"]\nview [text "asgi"]\n'
+APP = 'Trebol [title: "asgi"]\nview [text "asgi" image %api/pic.svg "a picture" 30x20 image %logo.svg "a file" 30x20]\n'
 with open(os.path.join(folder, "app.trb"), "w") as f:
     f.write(APP)
+with open(os.path.join(folder, "logo.svg"), "w") as f:
+    f.write('<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"/>')
 
 app = App(folder, asgi=asgi)
 app.init(PAGE)
@@ -256,6 +276,8 @@ check("a websocket talks both ways, text and binary, with subprotocol and cookie
 check("a refused websocket is an error and a close", r.get("ws-refused") == ["error", "close 1006"] or r.get("ws-refused") == ["error", "close 4403"], r.get("ws-refused"))
 check("the page closing a websocket tells the app", r.get("ws-client-close") == [3, 3001]
       and seen["ws-gone"].wait(5) and seen.get("ws-disconnect") == 3001, (r.get("ws-client-close"), seen.get("ws-disconnect")))
+check("a picture from the API is shown from a blob; a file of the app stays as it is",
+      r.get("picture") == [30, "logo.svg"], r.get("picture"))
 check("lifespan started and stopped", seen["lifespan"] == ["lifespan.startup", "lifespan.shutdown"], seen["lifespan"])
 sys.stdout.flush()
 os._exit(0 if all(checks) and checks else 1)

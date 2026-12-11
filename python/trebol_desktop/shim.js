@@ -99,6 +99,30 @@
     return res;
   };
 
+  // ---- Pictures, videos, backdrops ---------------------------------------
+  // The browser loads these by itself, so the requests never reach fetch. Trebol
+  // gives each address to this function first: a file of the app is used as it
+  // is; anything else is fetched through the app and shown from a blob: URL
+  // (kept until the window closes). Whole body first: no Range requests.
+  const inflight = new Map();
+  window.__trebol_asset = url => {
+    let abs;
+    try { abs = new URL(url, location.href); } catch { return url; }
+    if (abs.origin !== location.origin) return url;
+    if (!inflight.has(abs.href)) {
+      const job = (async () => {
+        const file = await origFetch(abs.href, { method: 'HEAD' }).catch(() => null);
+        if (file && file.status !== 404) return url;
+        const res = await window.fetch(abs.href);
+        if (!res.ok) return url;
+        return URL.createObjectURL(await res.blob());
+      })();
+      inflight.set(abs.href, job);
+      job.then(() => inflight.delete(abs.href), () => inflight.delete(abs.href));
+    }
+    return inflight.get(abs.href);
+  };
+
   // ---- XMLHttpRequest ---------------------------------------------------
   // Same-origin requests run through the patched fetch above; a request to
   // another origin is a real XMLHttpRequest. Upload progress is reported once,

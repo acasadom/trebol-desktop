@@ -198,8 +198,10 @@ else on the machine can reach the API. In the Trebol app nothing changes: a
 - Cookies the server sets live in a jar of the app's own: the page never sees
   them (as with `HttpOnly`) and they go back on each later request.
 - Other origins are left to the webview.
-- Not covered: media the browser loads by itself (`<img src="/api/photo">`,
-  `<video>`), since those do not go through `fetch`.
+- Pictures, videos, posters, captions and backdrops from the app (`image %api/photo.png`) load too: Trebol
+  hands each address to the shim, which shows an API answer from a `blob:` URL (kept until the window
+  closes). A video from the API is downloaded whole before it plays, since the browser cannot ask the app for
+  a byte range. Links (`link`) are navigation, not assets.
 
 `tests/asgi.py` checks all of it against a hand-written ASGI app.
 
