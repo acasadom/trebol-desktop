@@ -49,7 +49,7 @@ WANT = {"note.txt": b"hello from trebol", "a report.bin": b"\x00\xff\x10"}
 def watch():
     end = time.time() + 15
     while time.time() < end:
-        if all(os.path.exists(os.path.join(out, n)) for n in WANT):
+        if all(os.path.exists(os.path.join(out, n)) or os.path.exists(os.path.join(out, n.replace(" ", "_"))) for n in WANT):
             time.sleep(0.3)  # the last bytes
             break
         time.sleep(0.2)
@@ -59,9 +59,14 @@ def watch():
 threading.Thread(target=watch, daemon=True).start()
 app.run()
 
+# WebKitGTK turns the spaces of a suggested name into underscores
+LINUX_NAME = {"a report.bin": "a_report.bin"}
+
 ok = True
 for name, want in WANT.items():
     path = os.path.join(out, name)
+    if not os.path.exists(path) and sys.platform.startswith("linux"):
+        path = os.path.join(out, LINUX_NAME.get(name, name))
     got = open(path, "rb").read() if os.path.exists(path) else None
     good = got == want
     ok = ok and good
