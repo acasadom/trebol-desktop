@@ -23,9 +23,13 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+      - name: Trebol version
+        id: trebol
+        run: echo "ref=$(cat TREBOL_VERSION)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
           repository: acasadom/trebol
+          ref: ${{ steps.trebol.outputs.ref }}
           path: trebol
       - uses: actions/setup-node@v5
         with:

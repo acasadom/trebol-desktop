@@ -17,6 +17,7 @@ but has not run. CI runs the check on Linux and Windows.
 ## Build
 
     tools/sync-runtime.sh          # copies trebol.js and fonts from ../trebol
+                                   # (CI uses the tag in TREBOL_VERSION)
     make build                     # zig-out/bin/trebol-desktop
     make python                    # zig-out/python/_native.abi3.so (.pyd on Windows)
 
