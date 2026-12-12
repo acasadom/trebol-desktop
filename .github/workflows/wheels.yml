@@ -1,0 +1,85 @@
+name: wheels
+
+# Builds the trebol-desktop wheel on each platform (and the pure-Python
+# trebol-designer wheel), installs both in a clean venv and opens the designer
+# in a real window. Linux wheels are built on Ubuntu 22.04, whose glibc 2.35
+# is what the manylinux_2_35 tag promises (and which has WebKitGTK 4.1).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    name: wheel (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - name: Trebol version
+        id: trebol
+        run: echo "ref=$(cat TREBOL_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          repository: acasadom/trebol
+          ref: ${{ steps.trebol.outputs.ref }}
+          path: trebol
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.0
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev xvfb dbus-x11
+      - name: Trebol runtime
+        run: |
+          (cd trebol && npm ci --ignore-scripts)
+          tools/sync-runtime.sh "$PWD/trebol"
+      - name: Build the wheels
+        run: |
+          make build wheel PYTHON=python
+          ls -l dist
+      - name: The module asks for no newer glibc than the tag says
+        if: runner.os == 'Linux'
+        run: |
+          unzip -q -o dist/trebol_desktop-*.whl -d unpacked
+          newest=$(objdump -T unpacked/trebol_desktop/_native.abi3.so | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+          echo "newest glibc symbol: $newest"
+          [ "$(printf '%s\n' 2.35 "$newest" | sort -V | tail -1)" = "2.35" ]
+      - name: Install both wheels in a clean venv and open the designer
+        run: |
+          python -m venv venv
+          if [ "$RUNNER_OS" = Windows ]; then py=venv/Scripts/python; else py=venv/bin/python; fi
+          $py -m pip install dist/trebol_desktop-*.whl dist/trebol_designer-*.whl
+          cd "$RUNNER_TEMP"
+          export TREBOL_INSTALLED=1
+          run="$GITHUB_WORKSPACE/designer/tests/window.py"
+          py="$GITHUB_WORKSPACE/$py"
+          if [ "$RUNNER_OS" = Linux ]; then
+            timeout 300 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" "$py" "$run"
+          else
+            timeout 180 "$py" "$run"
+          fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: wheels-${{ matrix.os }}
+          path: dist/*.whl

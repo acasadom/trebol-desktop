@@ -17,6 +17,9 @@ pub const files = [_]File{
     .{ .path = "fonts/inter-vietnamese.woff2", .body = @embedFile("runtime/fonts/inter-vietnamese.woff2") },
 };
 
+/// The shim that sends the page's network to a remote server (--server).
+pub const server_shim = @embedFile("python/trebol_desktop/server.js");
+
 pub fn find(path: []const u8) ?[]const u8 {
     for (files) |f| if (std.mem.eql(u8, f.path, path)) return f.body;
     return null;

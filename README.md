@@ -17,6 +17,7 @@ but has not run. CI runs the check on Linux and Windows.
 ## Build
 
     tools/sync-runtime.sh          # copies trebol.js and fonts from ../trebol
+                                   # (CI uses the tag in TREBOL_VERSION)
     make build                     # zig-out/bin/trebol-desktop
     make python                    # zig-out/python/_native.abi3.so (.pyd on Windows)
 
@@ -177,6 +178,52 @@ several tasks waiting in `host/next`, each event goes to one of them.
 page, also from any thread. `examples/hello` shows a clock ticking in a Python
 thread (`host/on`) and a note (`host/next`).
 
+## A Python server in the same process
+
+    app = App("ui/", asgi=fastapi_app)
+
+`asgi` is any ASGI app: FastAPI, Starlette, Django (ASGI), or a bare
+`async def app(scope, receive, send)`. Flask and other WSGI apps go through
+`a2wsgi.WSGIMiddleware` first. The page's requests to its own origin are
+answered by that app, inside this process, with no port and no socket: nothing
+else on the machine can reach the API. In the Trebol app nothing changes: a
+`fetch /api/orders` is the same call as against a server.
+
+- A GET for a file of the app is that file; any other request goes to the app.
+- `fetch`, `XMLHttpRequest` (Trebol uses it when `progress` is given) and
+  `WebSocket` are covered. Upload progress is reported once, when the body has
+  been handed to the app. Streaming responses (server-sent events) arrive as the
+  app writes them; aborting a request tells the app (`http.disconnect`).
+- The app runs on an event loop of its own, in a thread; lifespan startup and
+  shutdown run with the window.
+- Cookies the server sets live in a jar of the app's own: the page never sees
+  them (as with `HttpOnly`) and they go back on each later request.
+- Other origins are left to the webview.
+- Pictures, videos, posters, captions and backdrops from the app (`image %api/photo.png`) load too: Trebol
+  hands each address to the shim, which shows an API answer from a `blob:` URL (kept until the window
+  closes). A video from the API is downloaded whole before it plays, since the browser cannot ask the app for
+  a byte range. Links (`link`) are navigation, not assets.
+
+`tests/asgi.py` checks all of it against a hand-written ASGI app.
+
+## A remote server
+
+An app that talks to a server somewhere else runs as its client:
+
+    trebol-desktop app/ --server https://api.example.com
+    App("app/", server="https://api.example.com").run()
+
+The page's requests to its own origin (`fetch`, `XMLHttpRequest`, `WebSocket`, and the addresses of pictures,
+videos and backdrops) go to that address, with the path kept: `/api/x` is `https://api.example.com/api/x`
+(a path in the address is put in front). A GET or HEAD for a file of the app is still the file. A packed app
+takes `--server` too, and `asgi=` and `server=` cannot be given together.
+
+The browser does the request, so the server must allow the app's origin (`trebol://<name>`, or
+`https://<name>.trebol` on Windows) with CORS: `Access-Control-Allow-Origin` and, for a request with a header
+such as `Authorization`, the preflight answer. Cookies of the server are not kept for an origin that is not the
+server's (WebKit blocks them): authenticate with a header. An `XMLHttpRequest` GET of a file of the app that
+was not fetched before goes to the server. `tests/server.py` checks all of it.
+
 ## Saving files
 
 Trebol's `download` works in the window: the system asks where the file goes
@@ -185,6 +232,44 @@ which has not been tried). Two downloads started in the same instant lose the
 first one (WebKit); one per click is fine. With `TREBOL_DOWNLOAD_DIR` set, a
 download goes straight to that folder with the name the app gave, no panel:
 that is what `tests/download.py` uses.
+
+## The designer
+
+`designer/` is a second Python package, `trebol-designer`: the visual
+designer of Trebol (trebol-dev's app) in a native window, for the project in a
+folder:
+
+    pip install trebol-designer
+    trebol-designer path/to/project
+
+It is pure Python (one wheel for every system) and depends on
+`trebol-desktop`. The designer reads and writes the project's `.trb` files
+through three requests (`/api/files.json`, `/api/file`, `/api/package`) that
+`designer/trebol_designer/files.py` answers as an ASGI app in the same
+process (see "A Python server in the same process"): no port is open, and only
+a page of the designer, which sends `X-Trebol-Dev: 1`, may ask. A save names
+the version it read (`?base=`) and a file changed outside is not overwritten.
+
+The designer's app is trebol-dev's `app/` folder at the version in
+`designer/TREBOL_DEV_VERSION`; `designer/sync-app.sh [path-to-trebol-dev]`
+copies it (without its tests and its demo marker) into the package before a
+build. Checks: `designer/tests/test_files.py` (the file API) and
+`designer/tests/window.py` (the real window on a small project).
+
+## Wheels
+
+`make wheel PYTHON=python3.12` (Python 3.10+, for its headers) builds the
+native module and writes two wheels into `dist/`: `trebol_desktop-<v>-cp310-abi3-<platform>.whl`
+(one per platform, any Python 3.10+, because the module uses the limited API)
+and `trebol_designer-<v>-py3-none-any.whl` (pure Python, any system).
+`tools/build_wheel.py --native <module> --plat <tag>` packs an already built
+module for another platform (`macosx_11_0_arm64`, `macosx_10_13_x86_64`,
+`manylinux_2_35_x86_64`, `manylinux_2_35_aarch64`, `win_amd64`); it needs no
+build backend. Checked on macOS arm64: both wheels installed in a clean
+venv open the designer window. CI (`wheels.yml`) builds the Linux (x86_64, arm64)
+and Windows (x86_64) wheels and does the same check on each. Linux wheels are built
+on Ubuntu 22.04, so they ask for glibc 2.35 or newer, and a Linux system needs
+GTK 3 and WebKitGTK 4.1 installed (`libwebkit2gtk-4.1-0`).
 
 ## Check
 
@@ -200,7 +285,7 @@ twice, on the folder and on the same app packed into a `.pack`. Then
 `tests/origin.py`: the page is at the app's origin, is a secure context, gets
 its files byte for byte and a 404 for a missing one, finds what the run before
 stored in `localStorage`, and a copy of the app under another name does not.
-Last, `tests/packed.py`: each kind of `pack` output must hold the folder's
+Then `tests/server.py` (a remote server, see above). Last, `tests/packed.py`: each kind of `pack` output must hold the folder's
 files byte for byte, at the origin named after it, and each executable must
 start at that origin. `TREBOL_DESKTOP_NATIVE` points them at another build of
 the module.
@@ -215,3 +300,10 @@ WebKitGTK and a virtual display, so a Mac or Windows machine can check Linux.
 `TREBOL_DEBUG=1` turns on the webview's developer tools and prints the
 app's origin on stderr. Errors in the page
 are printed on the host's stderr as `[app] ...`.
+
+## License
+
+Apache-2.0, see `LICENSE`. The host compiles in code from other projects, each
+under its own licence: [webview/webview](https://github.com/webview/webview)
+(MIT, `vendor/webview/LICENSE`) and the WebView2 SDK header (BSD,
+`vendor/webview2/LICENSE.txt`). The Trebol runtime it embeds is Apache-2.0.

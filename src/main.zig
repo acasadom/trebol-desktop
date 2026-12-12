@@ -1,6 +1,6 @@
 //! trebol-desktop: shows a Trebol app in a native window.
 //!
-//!   trebol-desktop <app-folder | app.pack> [title]
+//!   trebol-desktop <app-folder | app.pack> [title] [--server <url>]
 //!   trebol-desktop pack <app-folder> <output> [title] [--from <executable>]
 //!
 //! The folder holds app.trb and whatever it loads. `pack` makes the app one
@@ -13,6 +13,11 @@
 //!              file that shows the app (Linux and Windows; on macOS it runs
 //!              but cannot be signed, so make a .app there)
 //!
+//! --server <url> makes the app a client of a remote server: the page's
+//! requests to its own origin (fetch, XMLHttpRequest, WebSocket) go to that
+//! address unless they ask for a file of the app. The server must allow the
+//! app's origin (CORS). A packed app takes it too.
+//!
 //! --from takes another build of trebol-desktop instead of this one, such as
 //! the Windows one to make a Windows app on a Mac. An executable that carries
 //! a pack (or sits in a bundle with one) shows its app whatever its arguments.
@@ -22,19 +27,42 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const host = @import("host.zig");
+const assets = @import("assets");
 const pack = @import("pack.zig");
 const Io = std.Io;
 
 const usage =
-    \\usage: trebol-desktop <app-folder | app.pack> [title]
+    \\usage: trebol-desktop <app-folder | app.pack> [title] [--server <url>]
     \\       trebol-desktop pack <app-folder> <output> [title] [--from <executable>]
     \\
 ;
 
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
-    const args = try init.minimal.args.toSlice(arena);
-    if (args.len > 1 and std.mem.eql(u8, args[1], "pack")) return packCommand(init.io, arena, args[2..]);
+    const all = try init.minimal.args.toSlice(arena);
+    if (all.len > 1 and std.mem.eql(u8, all[1], "pack")) return packCommand(init.io, arena, all[2..]);
+    // --server <url> can stand anywhere; the rest is the app and its title
+    var rest: std.ArrayList([:0]const u8) = .empty;
+    var server: ?[]const u8 = null;
+    var i: usize = 0;
+    while (i < all.len) : (i += 1) {
+        if (i > 0 and std.mem.eql(u8, all[i], "--server")) {
+            if (i + 1 >= all.len) {
+                std.debug.print("trebol-desktop: --server needs an address\n", .{});
+                return 2;
+            }
+            i += 1;
+            server = all[i];
+        } else try rest.append(arena, all[i]);
+    }
+    const args = rest.items;
+    var remote: ?[:0]const u8 = null;
+    if (server) |url| {
+        remote = serverInit(arena, url) catch {
+            std.debug.print("trebol-desktop: --server takes an http:// or https:// address, got {s}\n", .{url});
+            return 2;
+        };
+    }
     const debug: c_int = if (init.environ_map.get("TREBOL_DEBUG") != null) 1 else 0;
     const h = carried(init.io, arena, debug) orelse open: {
         if (args.len < 2) {
@@ -47,10 +75,21 @@ pub fn main(init: std.process.Init) !u8 {
             return 1;
         };
     };
+    if (remote) |js| _ = host.trebol_desktop_init(h, js);
     if (debug != 0) std.debug.print("{s}\n", .{host.trebol_desktop_url(h)});
     _ = host.trebol_desktop_run(h);
     host.trebol_desktop_close(h);
     return 0;
+}
+
+/// The script that sends the page's network to `url`: its address as a
+/// string, then the shim. Only a plain http(s) address passes, so nothing in
+/// it can leave the string.
+fn serverInit(arena: std.mem.Allocator, url: []const u8) ![:0]const u8 {
+    if (!std.mem.startsWith(u8, url, "http://") and !std.mem.startsWith(u8, url, "https://")) return error.BadAddress;
+    for (url) |c| if (c <= ' ' or c == '"' or c == '\\' or c == '<' or c == '>' or c == 0x7f) return error.BadAddress;
+    const joined = try std.mem.concat(arena, u8, &.{ "window.__trebol_server = \"", url, "\";\n", assets.server_shim, "\x00" });
+    return joined[0 .. joined.len - 1 :0];
 }
 
 /// The app this executable carries: a pack at its own end, or in the bundle's

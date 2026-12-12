@@ -74,10 +74,34 @@ _native = _load()
 
 
 class App:
-    def __init__(self, path, title=None, width=960, height=680, debug=False):
-        """path is the app's folder or a .pack file made from it."""
+    def __init__(self, path, title=None, width=960, height=680, debug=False, asgi=None, server=None):
+        """path is the app's folder or a .pack file made from it.
+
+        asgi is an ASGI app (FastAPI, Starlette, Django, or any callable of
+        scope, receive and send) that answers the page's requests to its own
+        origin, in this process: no port is opened. A GET for a file of the
+        app is the file; any other request goes to the ASGI app. Flask and
+        other WSGI apps go through a2wsgi.WSGIMiddleware first.
+
+        server is the address (http:// or https://) of a remote server: the
+        page's requests to its own origin go there, except for files of the
+        app. The server must allow the app's origin (CORS). It cannot be
+        given together with asgi."""
+        if server is not None and asgi is not None:
+            raise ValueError("an app has an asgi app or a remote server, not both")
         self._functions = {}
+        self._bridge = None
         self._app = _native.open(os.fspath(path), title or "", width, height, bool(debug), self._call)
+        if asgi is not None:
+            self._asgi = asgi
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "shim.js"), encoding="utf-8") as f:
+                self.init(f.read())
+        if server is not None:
+            if not isinstance(server, str) or not server.startswith(("http://", "https://")) \
+                    or any(c <= " " or c in "\"\\<>\x7f" for c in server):
+                raise ValueError("server takes an http:// or https:// address")
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.js"), encoding="utf-8") as f:
+                self.init('window.__trebol_server = "%s";\n%s' % (server, f.read()))
 
     def expose(self, fn=None, *, name=None, thread=False):
         """Makes fn callable from the app as host/call "name" [args]
@@ -99,9 +123,17 @@ class App:
 
     def run(self):
         """Shows the window; returns when it closes."""
+        if getattr(self, "_asgi", None) is not None:
+            from .asgi import Bridge
+            self._bridge = Bridge(
+                self._asgi, _native.url(self._app).split("//", 1)[1].rstrip("/"),
+                lambda call, ok, value: _native.answer(self._app, call, ok, value),
+                lambda name, data: _native.emit(self._app, name, data))
         try:
             _native.run(self._app)
         finally:
+            if self._bridge is not None:
+                self._bridge.close()
             _native.close(self._app)
 
     def emit(self, name, data=None):
@@ -122,6 +154,21 @@ class App:
         _native.quit(self._app)
 
     def _call(self, id, name, args):
+        if name == "__asgi" and self._bridge is not None:
+            self._bridge.request(id, args[0])
+            return _native.pending
+        if name == "__asgi-cancel" and self._bridge is not None:
+            self._bridge.cancel(args[0])
+            return None
+        if name == "__ws-open" and self._bridge is not None:
+            self._bridge.ws_open(id, args[0])
+            return _native.pending
+        if name == "__ws-send" and self._bridge is not None:
+            self._bridge.ws_send(*args)
+            return None
+        if name == "__ws-close" and self._bridge is not None:
+            self._bridge.ws_close(args[0], args[1])
+            return None
         fn, threaded = self._functions.get(name, (None, False))
         if fn is None:
             raise LookupError(f"no host function named {name}")
