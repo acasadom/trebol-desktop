@@ -27,6 +27,7 @@ PLATFORMS = (
     "manylinux_2_35_x86_64",
     "manylinux_2_35_aarch64",
     "win_amd64",
+    "win_arm64",
 )
 
 
@@ -38,7 +39,7 @@ def host_platform():
     if sys.platform == "darwin":
         return "macosx_11_0_arm64" if machine == "arm64" else "macosx_10_13_x86_64"
     if sys.platform == "win32":
-        return "win_amd64"
+        return "win_arm64" if machine in ("arm64", "aarch64") else "win_amd64"
     return "manylinux_2_35_" + ("aarch64" if machine in ("aarch64", "arm64") else "x86_64")
 
 
