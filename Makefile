@@ -4,6 +4,8 @@
 .PHONY: build python wheel smoke test clean
 
 PYTHON ?= python3
+# Extra zig flags for the Python module, e.g. -Dtarget=aarch64-macos.11.0 to ask for an older macOS
+ZIG_FLAGS ?=
 PYTHON_INCLUDE = $(shell $(PYTHON) -c "import sysconfig; print(sysconfig.get_paths()['include'])")
 # python3.lib, which a Windows build links (ignored elsewhere)
 PYTHON_LIBS = $(shell $(PYTHON) -c "import os, sys; print(os.path.join(sys.base_prefix, 'libs'))")
@@ -12,7 +14,7 @@ build: ## The trebol-desktop executable (into zig-out/bin/)
 	zig build -Doptimize=ReleaseSmall
 
 python: ## The Python extension module (into zig-out/python/)
-	zig build python -Doptimize=ReleaseSmall -Dpython-include="$(PYTHON_INCLUDE)" -Dpython-libs="$(PYTHON_LIBS)"
+	zig build python $(ZIG_FLAGS) -Doptimize=ReleaseSmall -Dpython-include="$(PYTHON_INCLUDE)" -Dpython-libs="$(PYTHON_LIBS)"
 
 wheel: python ## The trebol-desktop wheel for this machine and the pure-Python trebol-designer wheel (into dist/)
 	$(PYTHON) tools/build_wheel.py --native "$$(ls zig-out/python/_native.* | head -1)"

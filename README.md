@@ -11,8 +11,7 @@ inside the Python process and the app's data crosses as function calls, never
 over the network.
 
 Status: prototype. The smoke check passes on macOS (arm64), Linux (arm64 and
-x86_64, WebKitGTK 4.1) and Windows (x86_64, WebView2). Windows on arm64 builds
-but has not run. CI runs the check on Linux and Windows.
+x86_64, WebKitGTK 4.1) and Windows (x86_64, WebView2). CI runs the check on Linux and Windows.
 
 ## Build
 
@@ -263,11 +262,11 @@ native module and writes two wheels into `dist/`: `trebol_desktop-<v>-cp310-abi3
 (one per platform, any Python 3.10+, because the module uses the limited API)
 and `trebol_designer-<v>-py3-none-any.whl` (pure Python, any system).
 `tools/build_wheel.py --native <module> --plat <tag>` packs an already built
-module for another platform (`macosx_11_0_arm64`, `macosx_10_13_x86_64`,
-`manylinux_2_35_x86_64`, `manylinux_2_35_aarch64`, `win_amd64`); it needs no
+module for another platform (`macosx_11_0_arm64`, `macosx_11_0_x86_64`,
+`manylinux_2_35_x86_64`, `manylinux_2_35_aarch64`, `win_amd64`, `win_arm64`); it needs no
 build backend. Checked on macOS arm64: both wheels installed in a clean
-venv open the designer window. CI (`wheels.yml`) builds the Linux (x86_64, arm64)
-and Windows (x86_64) wheels and does the same check on each. Linux wheels are built
+venv open the designer window. CI (`wheels.yml`) builds the Linux (x86_64, arm64),
+Windows (x86_64, arm64) and macOS (arm64, x86_64) wheels and does the same check on each. Linux wheels are built
 on Ubuntu 22.04, so they ask for glibc 2.35 or newer, and a Linux system needs
 GTK 3 and WebKitGTK 4.1 installed (`libwebkit2gtk-4.1-0`).
 
