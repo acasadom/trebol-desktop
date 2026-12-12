@@ -2,6 +2,7 @@ const std = @import("std");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
+    macos_sdk = b.option([]const u8, "macos-sdk", "macOS SDK path, needed with an explicit macOS -Dtarget");
     const optimize = b.standardOptimizeOption(.{});
     const assets = b.createModule(.{ .root_source_file = b.path("assets.zig") });
 
@@ -32,6 +33,7 @@ pub fn build(b: *std.Build) void {
         });
         const python_api = b.addTranslateC(.{ .root_source_file = b.path("python/native/python.h"), .target = target, .optimize = optimize });
         python_api.addIncludePath(.{ .cwd_relative = include });
+        if (macos_sdk) |sdk| python_api.addSystemIncludePath(.{ .cwd_relative = b.pathJoin(&.{ sdk, "usr/include" }) });
         native_module.addImport("python", python_api.createModule());
         const native = b.addLibrary(.{ .name = "_native", .root_module = native_module, .linkage = .dynamic });
         const is_windows = target.result.os.tag == .windows;
@@ -51,6 +53,9 @@ pub fn build(b: *std.Build) void {
         b.step("python", "Build the Python extension module into zig-out/python").dependOn(&install_native.step);
     }
 }
+
+// Read once in build(); hostModule is called for each artifact.
+var macos_sdk: ?[]const u8 = null;
 
 fn hostModule(b: *std.Build, root: []const u8, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, assets: *std.Build.Module) *std.Build.Module {
     const m = b.createModule(.{
@@ -79,6 +84,13 @@ fn hostModule(b: *std.Build, root: []const u8, target: std.Build.ResolvedTarget,
     }
     switch (target.result.os.tag) {
         .macos => {
+            // With an explicit -Dtarget (an older macOS than the host's) zig
+            // does not find the SDK by itself: -Dmacos-sdk=$(xcrun --show-sdk-path).
+            if (macos_sdk) |sdk| {
+                m.addSystemFrameworkPath(.{ .cwd_relative = b.pathJoin(&.{ sdk, "System/Library/Frameworks" }) });
+                m.addLibraryPath(.{ .cwd_relative = b.pathJoin(&.{ sdk, "usr/lib" }) });
+                m.addSystemIncludePath(.{ .cwd_relative = b.pathJoin(&.{ sdk, "usr/include" }) });
+            }
             m.linkFramework("WebKit", .{});
             m.linkFramework("Foundation", .{});
             m.linkFramework("AppKit", .{});

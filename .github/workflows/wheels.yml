@@ -69,7 +69,7 @@ jobs:
         run: |
           # An explicit target does not find the macOS SDK by itself
           ZIG_FLAGS=
-          if [ -n "$ZIG_TARGET" ]; then ZIG_FLAGS="-Dtarget=$ZIG_TARGET --sysroot $(xcrun --show-sdk-path)"; fi
+          if [ -n "$ZIG_TARGET" ]; then ZIG_FLAGS="-Dtarget=$ZIG_TARGET -Dmacos-sdk=$(xcrun --show-sdk-path)"; fi
           make build wheel PYTHON=python ZIG_FLAGS="$ZIG_FLAGS"
           ls -l dist
       - name: The module asks for no newer glibc than the tag says
