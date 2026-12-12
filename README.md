@@ -262,7 +262,7 @@ native module and writes two wheels into `dist/`: `trebol_desktop-<v>-cp310-abi3
 (one per platform, any Python 3.10+, because the module uses the limited API)
 and `trebol_designer-<v>-py3-none-any.whl` (pure Python, any system).
 `tools/build_wheel.py --native <module> --plat <tag>` packs an already built
-module for another platform (`macosx_11_0_arm64`, `macosx_10_13_x86_64`,
+module for another platform (`macosx_11_0_arm64`, `macosx_11_0_x86_64`,
 `manylinux_2_35_x86_64`, `manylinux_2_35_aarch64`, `win_amd64`, `win_arm64`); it needs no
 build backend. Checked on macOS arm64: both wheels installed in a clean
 venv open the designer window. CI (`wheels.yml`) builds the Linux (x86_64, arm64),
