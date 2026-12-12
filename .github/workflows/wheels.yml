@@ -26,10 +26,10 @@ jobs:
           - os: ubuntu-22.04-arm
           - os: windows-latest
           - os: windows-11-arm
-          - os: macos-14
-            zig_flags: -Dtarget=aarch64-macos.11.0
+          - os: macos-15
+            zig_target: aarch64-macos.11.0
           - os: macos-15-intel
-            zig_flags: -Dtarget=x86_64-macos.10.13
+            zig_target: x86_64-macos.10.13
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -65,8 +65,11 @@ jobs:
           tools/sync-runtime.sh "$PWD/trebol"
       - name: Build the wheels
         env:
-          ZIG_FLAGS: ${{ matrix.zig_flags }}
+          ZIG_TARGET: ${{ matrix.zig_target }}
         run: |
+          # An explicit target does not find the macOS SDK by itself
+          ZIG_FLAGS=
+          if [ -n "$ZIG_TARGET" ]; then ZIG_FLAGS="-Dtarget=$ZIG_TARGET --sysroot $(xcrun --show-sdk-path)"; fi
           make build wheel PYTHON=python ZIG_FLAGS="$ZIG_FLAGS"
           ls -l dist
       - name: The module asks for no newer glibc than the tag says
