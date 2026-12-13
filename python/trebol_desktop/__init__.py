@@ -52,8 +52,8 @@ def _load():
         from . import _native  # an installed package ships it next to this file
 
         return _native
-    except ImportError:
-        pass
+    except ImportError as err:
+        first = err
     # A source checkout: `make python` puts it in zig-out/python;
     # TREBOL_DESKTOP_NATIVE names another build.
     path = os.environ.get("TREBOL_DESKTOP_NATIVE")
@@ -62,7 +62,9 @@ def _load():
         name = "_native.pyd" if sys.platform == "win32" else "_native.abi3.so"
         path = os.path.join(root, "zig-out", "python", name)
     if not os.path.isfile(path):
-        raise ImportError("trebol_desktop's native module is missing: build it with `make python`")
+        raise ImportError(
+            "trebol_desktop's native module is missing: build it with `make python`"
+        ) from first
     loader = importlib.machinery.ExtensionFileLoader("trebol_desktop._native", path)
     spec = importlib.util.spec_from_file_location("trebol_desktop._native", path, loader=loader)
     module = importlib.util.module_from_spec(spec)
