@@ -10,6 +10,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -20,7 +21,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-22.04-arm, windows-latest]
+        include:
+          - os: ubuntu-22.04
+          - os: ubuntu-22.04-arm
+          - os: windows-latest
+          - os: windows-11-arm
+          - os: macos-15
+            zig_target: aarch64-macos.11.0
+          - os: macos-15-intel
+            zig_target: x86_64-macos.11.0
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -55,8 +64,13 @@ jobs:
           (cd trebol && npm ci --ignore-scripts)
           tools/sync-runtime.sh "$PWD/trebol"
       - name: Build the wheels
+        env:
+          ZIG_TARGET: ${{ matrix.zig_target }}
         run: |
-          make build wheel PYTHON=python
+          # An explicit target does not find the macOS SDK by itself
+          ZIG_FLAGS=
+          if [ -n "$ZIG_TARGET" ]; then ZIG_FLAGS="-Dtarget=$ZIG_TARGET -Dmacos-sdk=$(xcrun --show-sdk-path)"; fi
+          make build wheel PYTHON=python ZIG_FLAGS="$ZIG_FLAGS"
           ls -l dist
       - name: The module asks for no newer glibc than the tag says
         if: runner.os == 'Linux'
@@ -76,6 +90,8 @@ jobs:
           py="$GITHUB_WORKSPACE/$py"
           if [ "$RUNNER_OS" = Linux ]; then
             timeout 300 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" "$py" "$run"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            "$py" "$run"
           else
             timeout 180 "$py" "$run"
           fi
