@@ -60,6 +60,10 @@ class Bridge:
         self._emit = emit      # (event name, data)
         self._cookies = Cookies()
         self._open = {}        # request id -> its disconnect event
+        # Each call from the page runs in a thread of its own, so a cancel or a
+        # close may come before the request or socket it ends: these remember it.
+        self._early_cancel = set()  # request ids
+        self._early_close = {}      # websocket id -> close code
         self._socks = {}       # websocket id -> its inbox (asyncio.Queue)
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
@@ -133,12 +137,17 @@ class Bridge:
             gone = self._open.get(rid)
             if gone is not None:
                 gone.set()
+            else:
+                self._early_cancel.add(rid)
         self._loop.call_soon_threadsafe(go)
 
     async def _http(self, call_id, req):
         rid = req["id"]
         gone = asyncio.Event()
         self._open[rid] = gone
+        if rid in self._early_cancel:
+            self._early_cancel.discard(rid)
+            gone.set()
         body = base64.b64decode(req["body"]) if req.get("body") else b""
         headers = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in req["headers"]]
         cookie = self._cookies.header(req["path"])
@@ -225,6 +234,8 @@ class Bridge:
             inbox = self._socks.get(sid)
             if inbox is not None:
                 inbox.put_nowait({"type": "websocket.disconnect", "code": code})
+            else:
+                self._early_close[sid] = code
         self._loop.call_soon_threadsafe(go)
 
     async def _ws(self, call_id, req):
@@ -232,6 +243,8 @@ class Bridge:
         inbox = asyncio.Queue()
         self._socks[sid] = inbox
         inbox.put_nowait({"type": "websocket.connect"})
+        if sid in self._early_close:
+            inbox.put_nowait({"type": "websocket.disconnect", "code": self._early_close.pop(sid)})
         headers = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in req["headers"]]
         cookie = self._cookies.header(req["path"])
         if cookie and not any(k == b"cookie" for k, _ in headers):

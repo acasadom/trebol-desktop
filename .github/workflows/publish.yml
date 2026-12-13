@@ -1,12 +1,10 @@
 name: publish
 
-# Publishes the wheels to PyPI. Run by hand (Actions > publish > Run workflow). It builds every wheel (wheels.yml),
-# then two jobs upload them with Trusted Publishing (OpenID Connect, no token stored): trebol-desktop (its wheels,
-# one per platform) and trebol-designer (one wheel for every system). Each job is bound to a GitHub environment,
-# `pypi` and `pypi-designer`, both with a required reviewer, so a person approves every upload.
-# The publisher of each project must be registered first on pypi.org (account > Publishing): owner acasadom,
-# repository trebol-desktop, workflow publish.yml, and the environment of that project. PyPI does not accept two
-# pending publishers with the same configuration, which is why the environments differ.
+# Publishes the trebol-desktop wheels (one per platform) to PyPI. Run by hand (Actions > publish > Run workflow).
+# It builds every wheel (wheels.yml), then uploads them with Trusted Publishing (OpenID Connect, no token stored).
+# The job is bound to the GitHub environment `pypi`, with a required reviewer, so a person approves every upload.
+# The publisher must be registered first on pypi.org (account > Publishing): owner acasadom, repository
+# trebol-desktop, workflow publish.yml, environment pypi. trebol-designer is published from its own repository.
 
 on:
   workflow_dispatch:
@@ -41,25 +39,3 @@ jobs:
         with:
           packages-dir: dist
 
-  publish-designer:
-    name: publish trebol-designer
-    needs: wheels
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: pypi-designer
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          pattern: wheels-*
-          path: all
-          merge-multiple: true
-      - name: What goes up
-        run: |
-          mkdir dist
-          cp all/trebol_designer-*.whl dist/
-          ls -l dist
-      - uses: pypa/gh-action-pypi-publish@v1.12.4
-        with:
-          packages-dir: dist

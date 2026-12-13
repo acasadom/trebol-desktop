@@ -28,17 +28,17 @@ Values convert directly: `None`, `bool`, `int`, `float`, `str`, `list`, `tuple` 
 both ways, and anything else is a `TypeError`. A Python exception arrives in the app as a Trebol error, and its
 traceback is printed on stderr.
 
-A call runs on the window's thread, holding the GIL, so a slow one freezes the window. Give it a thread of its
-own with `thread=True`: the window stays free, and the app waits for the answer as for any other.
+Every call runs in a thread of its own, never on the window's, so a slow one leaves the window free and the app
+waits for the answer as for any other.
 
 ```python
-@app.expose(thread=True)
+@app.expose
 def month_report(month):
     return build_the_report(month)    # seconds of work; the window still answers
 ```
 
-Each call gets a new daemon thread, so calls to it may finish in any order. Without `thread=True` calls run one
-after another, which suits quick functions that touch shared state.
+Calls may therefore finish in any order. Functions that touch shared state guard it with a lock
+(`threading.Lock`), as any threaded Python code does.
 
 ## Events from Python
 

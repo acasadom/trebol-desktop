@@ -4,14 +4,14 @@
 .PHONY: build python wheel smoke test clean
 
 PYTHON ?= python3
-# Extra zig flags for the Python module, e.g. -Dtarget=aarch64-macos.11.0 to ask for an older macOS
+# Extra zig flags for the executable and the Python module, e.g. -Dtarget=aarch64-macos.11.0 to ask for an older macOS
 ZIG_FLAGS ?=
 PYTHON_INCLUDE = $(shell $(PYTHON) -c "import sysconfig; print(sysconfig.get_paths()['include'])")
 # python3.lib, which a Windows build links (ignored elsewhere)
 PYTHON_LIBS = $(shell $(PYTHON) -c "import os, sys; print(os.path.join(sys.base_prefix, 'libs'))")
 
 build: ## The trebol-desktop executable (into zig-out/bin/)
-	zig build -Doptimize=ReleaseSmall
+	zig build $(ZIG_FLAGS) -Doptimize=ReleaseSmall
 
 python: ## The Python extension module (into zig-out/python/)
 	zig build python $(ZIG_FLAGS) -Doptimize=ReleaseSmall -Dpython-include="$(PYTHON_INCLUDE)" -Dpython-libs="$(PYTHON_LIBS)"
@@ -27,6 +27,9 @@ smoke: build python ## The end-to-end checks: a window driven by a script, answe
 	TREBOL_SMOKE_APP=zig-out/hello.pack $(PYTHON) tests/smoke.py
 	$(PYTHON) tests/origin.py
 	$(PYTHON) tests/asgi.py
+	$(PYTHON) tests/bridge.py
+	$(PYTHON) tests/stdio.py
+	cd node && npm test
 	$(PYTHON) tests/download.py
 	$(PYTHON) tests/server.py
 	$(PYTHON) tests/packed.py

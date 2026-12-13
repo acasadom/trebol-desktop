@@ -1,6 +1,7 @@
 //! trebol-desktop: shows a Trebol app in a native window.
 //!
-//!   trebol-desktop <app-folder | app.pack> [title] [--server <url>]
+//!   trebol-desktop <app-folder | app.pack> [title] [--server <url>] [--stdio]
+//!                  [--width <px>] [--height <px>]
 //!   trebol-desktop pack <app-folder> <output> [title] [--from <executable>]
 //!
 //! The folder holds app.trb and whatever it loads. `pack` makes the app one
@@ -18,6 +19,11 @@
 //! address unless they ask for a file of the app. The server must allow the
 //! app's origin (CORS). A packed app takes it too.
 //!
+//! --stdio lets a parent process answer the app's calls through this
+//! process's standard input and output (stdio.zig): how Node.js shows an app.
+//!
+//! --width and --height give the window's size (960 by 680 unless said).
+//!
 //! --from takes another build of trebol-desktop instead of this one, such as
 //! the Windows one to make a Windows app on a Mac. An executable that carries
 //! a pack (or sits in a bundle with one) shows its app whatever its arguments.
@@ -29,10 +35,12 @@ const builtin = @import("builtin");
 const host = @import("host.zig");
 const assets = @import("assets");
 const pack = @import("pack.zig");
+const stdio = @import("stdio.zig");
 const Io = std.Io;
 
 const usage =
-    \\usage: trebol-desktop <app-folder | app.pack> [title] [--server <url>]
+    \\usage: trebol-desktop <app-folder | app.pack> [title] [--server <url>] [--stdio]
+    \\                      [--width <px>] [--height <px>]
     \\       trebol-desktop pack <app-folder> <output> [title] [--from <executable>]
     \\
 ;
@@ -44,9 +52,22 @@ pub fn main(init: std.process.Init) !u8 {
     // --server <url> can stand anywhere; the rest is the app and its title
     var rest: std.ArrayList([:0]const u8) = .empty;
     var server: ?[]const u8 = null;
+    var piped = false;
+    var width: c_int = 960;
+    var height: c_int = 680;
     var i: usize = 0;
     while (i < all.len) : (i += 1) {
-        if (i > 0 and std.mem.eql(u8, all[i], "--server")) {
+        if (i > 0 and std.mem.eql(u8, all[i], "--stdio")) {
+            piped = true;
+        } else if (i > 0 and (std.mem.eql(u8, all[i], "--width") or std.mem.eql(u8, all[i], "--height"))) {
+            const n = if (i + 1 < all.len) std.fmt.parseInt(c_int, all[i + 1], 10) catch 0 else 0;
+            if (n < 100 or n > 16384) {
+                std.debug.print("trebol-desktop: {s} takes a size in pixels, 100 to 16384\n", .{all[i]});
+                return 2;
+            }
+            if (all[i][2] == 'w') width = n else height = n;
+            i += 1;
+        } else if (i > 0 and std.mem.eql(u8, all[i], "--server")) {
             if (i + 1 >= all.len) {
                 std.debug.print("trebol-desktop: --server needs an address\n", .{});
                 return 2;
@@ -70,12 +91,13 @@ pub fn main(init: std.process.Init) !u8 {
             return 2;
         }
         const title: [:0]const u8 = if (args.len > 2) args[2] else "";
-        break :open host.trebol_desktop_open(args[1], title, 960, 680, debug) orelse {
+        break :open host.trebol_desktop_open(args[1], title, width, height, debug) orelse {
             std.debug.print("trebol-desktop: cannot open {s}\n", .{args[1]});
             return 1;
         };
     };
     if (remote) |js| _ = host.trebol_desktop_init(h, js);
+    if (piped) return stdio.serve(init.io, h);
     if (debug != 0) std.debug.print("{s}\n", .{host.trebol_desktop_url(h)});
     _ = host.trebol_desktop_run(h);
     host.trebol_desktop_close(h);

@@ -363,13 +363,20 @@
       if (this.readyState === 0) throw new DOMException('Still in CONNECTING state.', 'InvalidStateError');
       if (this.readyState !== 1) return;
       if (typeof data === 'string') {
-        host('__ws-send', [this._id, data, false]).catch(() => {});
+        this._out(() => host('__ws-send', [this._id, data, false]));
       } else if (data instanceof Blob) {
-        data.arrayBuffer().then(b => host('__ws-send', [this._id, toB64(new Uint8Array(b)), true]).catch(() => {}));
+        this._out(async () => host('__ws-send', [this._id, toB64(new Uint8Array(await data.arrayBuffer())), true]));
       } else {
         const bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
-        host('__ws-send', [this._id, toB64(bytes), true]).catch(() => {});
+        const b64 = toB64(bytes);
+        this._out(() => host('__ws-send', [this._id, b64, true]));
       }
+    }
+    // The host runs every call in a thread of its own, so two calls in flight
+    // may arrive in either order: each message leaves once the one before it
+    // has arrived, and the close after the last of them.
+    _out(job) {
+      this._sent = (this._sent || Promise.resolve()).then(job).catch(() => {});
     }
     close(code, reason) {
       if (code !== undefined && code !== 1000 && !(code >= 3000 && code <= 4999)) {
@@ -378,7 +385,7 @@
       if (this.readyState >= 2) return;
       const was = this.readyState;
       this.readyState = 2;
-      host('__ws-close', [this._id, code === undefined ? 1000 : code, reason || '']).catch(() => {});
+      this._out(() => host('__ws-close', [this._id, code === undefined ? 1000 : code, reason || '']));
       if (was === 0) setTimeout(() => this._finish(1006, false));
       else setTimeout(() => this._finish(code === undefined ? 1005 : code, true, reason || ''), 0);
     }

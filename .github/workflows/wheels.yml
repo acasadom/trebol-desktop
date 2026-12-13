@@ -1,8 +1,9 @@
 name: wheels
 
-# Builds the trebol-desktop wheel on each platform (and the pure-Python
-# trebol-designer wheel), installs both in a clean venv and opens the designer
-# in a real window. Linux wheels are built on Ubuntu 22.04, whose glibc 2.35
+# Builds trebol-desktop on each platform: the executable (kept as the
+# artifact exe-<platform>, for release.yml and npm.yml) and the wheel (and the
+# pure-Python trebol-designer wheel), installs both wheels in a clean venv and
+# opens the designer in a real window. Linux wheels are built on Ubuntu 22.04, whose glibc 2.35
 # is what the manylinux_2_35 tag promises (and which has WebKitGTK 4.1).
 
 on:
@@ -22,14 +23,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
-          - os: ubuntu-22.04-arm
-          - os: windows-latest
-          - os: windows-11-arm
-          - os: macos-15
-            zig_target: aarch64-macos.11.0
-          - os: macos-15-intel
-            zig_target: x86_64-macos.11.0
+          # platform: as Node names it (process.platform-process.arch)
+          - { os: ubuntu-22.04, platform: linux-x64 }
+          - { os: ubuntu-22.04-arm, platform: linux-arm64 }
+          - { os: windows-latest, platform: win32-x64 }
+          - { os: windows-11-arm, platform: win32-arm64 }
+          - { os: macos-15, platform: darwin-arm64, zig_target: aarch64-macos.11.0 }
+          - { os: macos-15-intel, platform: darwin-x64, zig_target: x86_64-macos.11.0 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -76,9 +76,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           unzip -q -o dist/trebol_desktop-*.whl -d unpacked
-          newest=$(objdump -T unpacked/trebol_desktop/_native.abi3.so | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
-          echo "newest glibc symbol: $newest"
-          [ "$(printf '%s\n' 2.35 "$newest" | sort -V | tail -1)" = "2.35" ]
+          for f in unpacked/trebol_desktop/_native.abi3.so zig-out/bin/trebol-desktop; do
+            newest=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+            echo "$f: newest glibc symbol $newest"
+            [ "$(printf '%s\n' 2.35 "$newest" | sort -V | tail -1)" = "2.35" ]
+          done
       - name: Install both wheels in a clean venv and open the designer
         run: |
           python -m venv venv
@@ -95,7 +97,30 @@ jobs:
           else
             timeout 180 "$py" "$run"
           fi
+      - name: The Node.js package drives this executable
+        run: |
+          cd node
+          if [ "$RUNNER_OS" = Linux ]; then
+            timeout 300 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" npm test
+          elif [ "$RUNNER_OS" = macOS ]; then
+            npm test
+          else
+            timeout 180 npm test
+          fi
       - uses: actions/upload-artifact@v5
         with:
           name: wheels-${{ matrix.os }}
           path: dist/*.whl
+      - name: The executable, in a folder named after its platform
+        run: |
+          mkdir -p "exe/${{ matrix.platform }}"
+          exe=trebol-desktop
+          if [ "$RUNNER_OS" = Windows ]; then exe=trebol-desktop.exe; fi
+          cp "zig-out/bin/$exe" "exe/${{ matrix.platform }}/$exe"
+          if [ "$RUNNER_OS" = macOS ]; then otool -l "zig-out/bin/$exe" | grep -A3 LC_BUILD_VERSION | grep 'minos 11.0'; fi
+          ls -l "exe/${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: exe-${{ matrix.platform }}
+          path: exe/
+          if-no-files-found: error

@@ -22,9 +22,9 @@ def greet(name, times):
     return " ".join([f"Hello, {name}, from Python {sys.version.split()[0]}!"] * int(times))
 
 
-@app.expose(thread=True)
+@app.expose
 def count(upto):
-    """Slow on purpose, in a thread: the clock keeps ticking meanwhile."""
+    """Slow on purpose: the clock keeps ticking meanwhile, as every call runs in a thread of its own."""
     for _ in range(int(upto)):
         time.sleep(1)
     return f"Python counted to {upto} in a thread; the window never froze."

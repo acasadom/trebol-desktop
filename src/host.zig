@@ -13,11 +13,12 @@
 //!   trebol_desktop_close(h)
 //!
 //! A host/call from the app reaches the callback as (id, request, arg), the
-//! request being the JSON text ["name", [args...]]. The callback answers with
-//! trebol_desktop_return(h, id, status, json): status 0 resolves the call
-//! with the JSON value, anything else makes it a Trebol error. The callback
-//! may also keep the id and answer later, from any thread, with
-//! trebol_desktop_answer: a slow call then leaves the window free.
+//! request being the JSON text ["name", [args...]]. Every call runs on a
+//! thread of its own, never on the window's, so a slow call never freezes the
+//! window, and calls may end in any order. The callback answers with
+//! trebol_desktop_answer(h, id, status, json): status 0 resolves the call
+//! with the JSON value, anything else makes it a Trebol error. It may also
+//! keep the id and answer later, from any thread.
 //!
 //! The other way, trebol_desktop_emit(h, name, data) sends the app an event
 //! from any thread; the app waits for it with host/next. Events sent before
@@ -59,6 +60,9 @@ pub const Host = struct {
     ready: bool = false,
     /// Scripts posted before the page was ready, in order.
     backlog: std.ArrayList([:0]u8) = .empty,
+    /// The program's answerer of host/call (trebol_desktop_bind).
+    callback: ?Callback = null,
+    callback_arg: ?*anyopaque = null,
 
     fn io(h: *Host) std.Io {
         return h.threaded.io();
@@ -219,16 +223,60 @@ fn runPosted(_: wv.Handle, arg: ?*anyopaque) callconv(.c) void {
     gpa.destroy(p);
 }
 
+/// Makes callback the answerer of the app's host/call. Each call runs it on
+/// a new thread with copies of the id and the request, freed when it returns;
+/// it answers with trebol_desktop_answer, then or later.
 pub export fn trebol_desktop_bind(h: *Host, callback: Callback, arg: ?*anyopaque) c_int {
-    return wv.webview_bind(h.view, "__trebol_host", callback, arg);
+    h.callback = callback;
+    h.callback_arg = arg;
+    return wv.webview_bind(h.view, "__trebol_host", onCall, h);
 }
 
-pub export fn trebol_desktop_return(h: *Host, id: [*:0]const u8, status: c_int, json: [*:0]const u8) c_int {
-    return wv.webview_return(h.view, id, status, json);
+const Call = struct {
+    host: *Host,
+    id: [:0]u8,
+    request: [:0]u8,
+
+    fn free(c: *Call) void {
+        gpa.free(c.id);
+        gpa.free(c.request);
+        gpa.destroy(c);
+    }
+};
+
+/// On the window's thread: hands the call to a thread of its own.
+fn onCall(id: [*:0]const u8, request: [*:0]const u8, arg: ?*anyopaque) callconv(.c) void {
+    const h: *Host = @ptrCast(@alignCast(arg.?));
+    const c = gpa.create(Call) catch return refuse(h, id, "\"out of memory\"");
+    c.* = .{ .host = h, .id = undefined, .request = undefined };
+    c.id = gpa.dupeSentinel(u8, std.mem.span(id), 0) catch {
+        gpa.destroy(c);
+        return refuse(h, id, "\"out of memory\"");
+    };
+    c.request = gpa.dupeSentinel(u8, std.mem.span(request), 0) catch {
+        gpa.free(c.id);
+        gpa.destroy(c);
+        return refuse(h, id, "\"out of memory\"");
+    };
+    const thread = std.Thread.spawn(.{}, work, .{c}) catch {
+        c.free();
+        return refuse(h, id, "\"cannot start a thread for the call\"");
+    };
+    thread.detach();
 }
 
-/// Answers a host/call as trebol_desktop_return does, from any thread: the
-/// answer is copied and given to the page on the window's thread. Returns 0,
+fn refuse(h: *Host, id: [*:0]const u8, json: [*:0]const u8) void {
+    _ = wv.webview_return(h.view, id, 1, json);
+}
+
+fn work(c: *Call) void {
+    defer c.free();
+    c.host.callback.?(c.id.ptr, c.request.ptr, c.host.callback_arg);
+}
+
+/// Answers a host/call, from any thread: status 0 resolves it with the JSON
+/// value, anything else makes it a Trebol error. The answer is copied and
+/// given to the page on the window's thread. Returns 0,
 /// 1 when the window is gone (the answer is dropped), 2 out of memory.
 pub export fn trebol_desktop_answer(h: *Host, id: [*:0]const u8, status: c_int, json: [*:0]const u8) c_int {
     const a = gpa.create(Answer) catch return 2;
@@ -301,8 +349,14 @@ fn activate(_: wv.Handle, _: ?*anyopaque) callconv(.c) void {
     macos.activate();
 }
 
+/// Ends trebol_desktop_run, from any thread, also before the window's loop
+/// has started: the request waits in the loop's queue.
 pub export fn trebol_desktop_terminate(h: *Host) c_int {
-    return wv.webview_terminate(h.view);
+    return wv.webview_dispatch(h.view, stop, null);
+}
+
+fn stop(view: wv.Handle, _: ?*anyopaque) callconv(.c) void {
+    _ = wv.webview_terminate(view);
 }
 
 pub export fn trebol_desktop_url(h: *Host) [*:0]const u8 {

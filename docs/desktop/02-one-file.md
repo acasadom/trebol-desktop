@@ -2,9 +2,10 @@
 
 A folder and a Python script is fine for you. To give the shop to someone else, make it **one file**.
 
-The `trebol-desktop` program does that. It is built from the repository (`make build`, which needs
-[Zig](https://ziglang.org/)) and gives `zig-out/bin/trebol-desktop`, about 1.5 MB with Trebol and its fonts
-inside. Opened on a folder, it shows the app; `pack` makes the folder one file.
+The `trebol-desktop` program does that. Each [release](https://github.com/acasadom/trebol-desktop/releases/latest)
+has it for every system, as an archive with the program, about 1.6 MB with Trebol and its fonts inside. It can
+also be built from the repository (`make build`, which needs [Zig](https://ziglang.org/)) into
+`zig-out/bin/trebol-desktop`. Opened on a folder, it shows the app; `pack` makes the folder one file.
 
 ```bash
 trebol-desktop cog-and-chain "Cog & Chain"                          # just show it
@@ -24,7 +25,8 @@ What `pack` makes depends on the output's name:
   `App("cog-and-chain.pack")` in Python, which then needs no folder next to it.
 
 The last argument is the window's title, and the bundle's name. Without it the window says "Trebol". Hidden
-files and folders (`.git`, `.DS_Store`) stay out of the pack.
+files and folders (`.git`, `.DS_Store`) stay out of the pack. When showing an app, `--width` and `--height` give
+the window's size in pixels (960 by 680 unless said).
 
 To make a Windows app on a Mac, pack with the Windows build of the program:
 

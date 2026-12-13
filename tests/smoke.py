@@ -7,8 +7,8 @@ button, and waits for the greeting that Trebol got from a Python callback to
 appear on screen. Then checks events: one sent before the window is up and
 one from another thread must both reach the screen through host/on, notes through host/next, and handlers must all be told and be removable with off. Last,
 values both ways (nested, unicode, a 70-bit int) and the errors a call can
-end in. Last, a slow function exposed with thread=True must leave the window
-free: a quick call and an event shown on screen both finish before it. Exits 0 when all pass, 1 otherwise.
+end in. Last, a slow function must leave the window
+free (every call runs in a thread of its own): a quick call and an event shown on screen both finish before it. Exits 0 when all pass, 1 otherwise.
 
 TREBOL_SMOKE_APP names another app to open, such as examples/hello packed
 into a .pack file (`make smoke` runs both).
@@ -134,7 +134,7 @@ def bad_value():
     return {1, 2}
 
 
-@app.expose(thread=True)
+@app.expose
 def slow(what):
     time.sleep(0.6)
     return what * 2
@@ -150,12 +150,12 @@ def from_thread_slow():
     threading.Thread(target=lambda: app.emit("time", "smoke-during")).start()
 
 
-@app.expose(name="slow-raises", thread=True)
+@app.expose(name="slow-raises")
 def slow_raises():
     raise KeyError("in a thread")
 
 
-@app.expose(name="slow-bad-value", thread=True)
+@app.expose(name="slow-bad-value")
 def slow_bad_value():
     return object()
 
