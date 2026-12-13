@@ -21,6 +21,12 @@ SUMMARY = "Show a Trebol app in a native window and answer its calls from Python
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PACKAGE = os.path.join(ROOT, "python", "trebol_desktop")
+LICENSES = (
+    ("LICENSE", "LICENSE"),
+    ("vendor/webview/LICENSE", "LICENSE-webview"),
+    ("vendor/webview2/LICENSE.txt", "LICENSE-webview2"),
+    ("runtime/fonts/OFL.txt", "LICENSE-inter"),
+)
 PLATFORMS = (
     "macosx_11_0_arm64",
     "macosx_11_0_x86_64",
@@ -71,12 +77,18 @@ def main():
         files[NAME + "/" + native_name] = f.read()
 
     dist_info = f"{NAME}-{VERSION}.dist-info"
+    # the licence of the package and of what is compiled into the native module: the webview library, the WebView2
+    # header and the Inter typeface of the Trebol runtime
+    for src, name in LICENSES:
+        with open(os.path.join(ROOT, src), "rb") as f:
+            files[f"{dist_info}/licenses/{name}"] = f.read()
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
         readme = f.read()
     files[dist_info + "/METADATA"] = (
-        "Metadata-Version: 2.1\n"
+        "Metadata-Version: 2.4\n"
         f"Name: trebol-desktop\nVersion: {VERSION}\nSummary: {SUMMARY}\n"
-        "License: Apache-2.0\nRequires-Python: >=3.10\n"
+        "License-Expression: Apache-2.0 AND MIT AND BSD-3-Clause AND OFL-1.1\nRequires-Python: >=3.10\n"
+        + "".join(f"License-File: {name}\n" for _, name in LICENSES) +
         "Project-URL: Documentation, https://trebol-lang.com/docs/desktop/01-a-window.html\n"
         "Project-URL: Homepage, https://trebol-lang.com/\n"
         "Project-URL: Source, https://github.com/acasadom/trebol-desktop\n"

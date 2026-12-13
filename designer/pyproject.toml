@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,7 +9,8 @@ description = "The visual designer for Trebol, as a desktop app: lays out screen
 requires-python = ">=3.10"
 readme = "README.md"
 dependencies = ["trebol-desktop"]
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 
 [project.urls]
 Documentation = "https://trebol-lang.com/docs/designer/01-the-window.html"
