@@ -24,7 +24,8 @@ What `pack` makes depends on the output's name:
   `App("cog-and-chain.pack")` in Python, which then needs no folder next to it.
 
 The last argument is the window's title, and the bundle's name. Without it the window says "Trebol". Hidden
-files and folders (`.git`, `.DS_Store`) stay out of the pack.
+files and folders (`.git`, `.DS_Store`) stay out of the pack. When showing an app, `--width` and `--height` give
+the window's size in pixels (960 by 680 unless said).
 
 To make a Windows app on a Mac, pack with the Windows build of the program:
 

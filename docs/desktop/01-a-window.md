@@ -20,7 +20,8 @@ App("cog-and-chain", title="Cog & Chain").run()
 ```
 
 `run()` returns when the window closes. `width` and `height` set its size (960 by 680 if you give none), and
-`debug=True` turns on the webview's developer tools.
+`debug=True` turns on the webview's developer tools. Node.js opens it the same way, with the `trebol-desktop`
+package on npm ([chapter 6](06-node.md)).
 
 ## Where the app lives
 

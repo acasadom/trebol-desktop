@@ -29,6 +29,7 @@ smoke: build python ## The end-to-end checks: a window driven by a script, answe
 	$(PYTHON) tests/asgi.py
 	$(PYTHON) tests/bridge.py
 	$(PYTHON) tests/stdio.py
+	cd node && npm test
 	$(PYTHON) tests/download.py
 	$(PYTHON) tests/server.py
 	$(PYTHON) tests/packed.py

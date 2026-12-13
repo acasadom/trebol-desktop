@@ -66,6 +66,7 @@ jobs:
             python tests/asgi.py &&
             python tests/bridge.py &&
             python tests/stdio.py &&
+            (cd node && npm test) &&
             python tests/download.py &&
             python tests/server.py &&
             python tests/packed.py &&
@@ -82,6 +83,7 @@ jobs:
           timeout 180 python tests/asgi.py
           timeout 60 python tests/bridge.py
           timeout 120 python tests/stdio.py
+          (cd node && timeout 120 npm test)
           timeout 180 python tests/server.py
           timeout 180 python tests/packed.py
           designer/sync-app.sh

@@ -1,0 +1,26 @@
+{
+  "name": "trebol-desktop",
+  "version": "0.1.0",
+  "description": "Show a Trebol app in a native window (the system's webview) and answer its calls from Node.js",
+  "keywords": ["trebol", "desktop", "webview", "gui", "window"],
+  "license": "Apache-2.0",
+  "homepage": "https://trebol-lang.com/docs/desktop/",
+  "repository": { "type": "git", "url": "git+https://github.com/acasadom/trebol-desktop.git", "directory": "node" },
+  "type": "module",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" }
+  },
+  "files": ["index.js", "index.d.ts", "lib/", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "optionalDependencies": {
+    "@trebol-desktop/darwin-arm64": "0.1.0",
+    "@trebol-desktop/darwin-x64": "0.1.0",
+    "@trebol-desktop/linux-arm64": "0.1.0",
+    "@trebol-desktop/linux-x64": "0.1.0",
+    "@trebol-desktop/win32-arm64": "0.1.0",
+    "@trebol-desktop/win32-x64": "0.1.0"
+  }
+}
