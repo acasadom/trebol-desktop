@@ -69,10 +69,7 @@ jobs:
             (cd node && npm test) &&
             python tests/download.py &&
             python tests/server.py &&
-            python tests/packed.py &&
-            designer/sync-app.sh &&
-            python designer/tests/test_files.py &&
-            python designer/tests/window.py'
+            python tests/packed.py'
       - name: Smoke (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -86,6 +83,3 @@ jobs:
           (cd node && timeout 120 npm test)
           timeout 180 python tests/server.py
           timeout 180 python tests/packed.py
-          designer/sync-app.sh
-          python designer/tests/test_files.py
-          timeout 180 python designer/tests/window.py

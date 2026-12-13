@@ -23,7 +23,8 @@ import threading
 import time
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-sys.path.insert(0, os.path.join(ROOT, "python"))
+if not os.environ.get("TREBOL_INSTALLED"):  # TREBOL_INSTALLED=1: the installed wheel, not this tree
+    sys.path.insert(0, os.path.join(ROOT, "python"))
 from trebol_desktop import App  # noqa: E402
 
 DRIVER = r"""

@@ -1,9 +1,8 @@
 name: wheels
 
 # Builds trebol-desktop on each platform: the executable (kept as the
-# artifact exe-<platform>, for release.yml and npm.yml) and the wheel (and the
-# pure-Python trebol-designer wheel), installs both wheels in a clean venv and
-# opens the designer in a real window. Linux wheels are built on Ubuntu 22.04, whose glibc 2.35
+# artifact exe-<platform>, for release.yml and npm.yml) and the wheel, installs
+# the wheel in a clean venv and drives a real window with it (tests/smoke.py). Linux wheels are built on Ubuntu 22.04, whose glibc 2.35
 # is what the manylinux_2_35 tag promises (and which has WebKitGTK 4.1).
 
 on:
@@ -81,14 +80,14 @@ jobs:
             echo "$f: newest glibc symbol $newest"
             [ "$(printf '%s\n' 2.35 "$newest" | sort -V | tail -1)" = "2.35" ]
           done
-      - name: Install both wheels in a clean venv and open the designer
+      - name: Install the wheel in a clean venv and open a window
         run: |
           python -m venv venv
           if [ "$RUNNER_OS" = Windows ]; then py=venv/Scripts/python; else py=venv/bin/python; fi
-          $py -m pip install dist/trebol_desktop-*.whl dist/trebol_designer-*.whl
+          $py -m pip install dist/trebol_desktop-*.whl
           cd "$RUNNER_TEMP"
-          export TREBOL_INSTALLED=1
-          run="$GITHUB_WORKSPACE/designer/tests/window.py"
+          export TREBOL_INSTALLED=1 TREBOL_SMOKE_APP="$GITHUB_WORKSPACE/examples/hello"
+          run="$GITHUB_WORKSPACE/tests/smoke.py"
           py="$GITHUB_WORKSPACE/$py"
           if [ "$RUNNER_OS" = Linux ]; then
             timeout 300 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" "$py" "$run"

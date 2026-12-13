@@ -56,7 +56,8 @@ hand. `VERSION` is the one version of all of them.
     tools/linux/check.sh    # the same checks for Linux, in Docker
 
 `node/` is the npm package (`npm test` there opens a window; it finds `zig-out/bin` in a checkout).
-`designer/` is a second package, `trebol-designer`, with its own checks in `designer/tests/`.
+The designer (`trebol-designer`, on npm and PyPI) lives in its own repository,
+<https://github.com/acasadom/trebol-designer>.
 
 ## License
 
