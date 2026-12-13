@@ -27,6 +27,7 @@ smoke: build python ## The end-to-end checks: a window driven by a script, answe
 	TREBOL_SMOKE_APP=zig-out/hello.pack $(PYTHON) tests/smoke.py
 	$(PYTHON) tests/origin.py
 	$(PYTHON) tests/asgi.py
+	$(PYTHON) tests/bridge.py
 	$(PYTHON) tests/download.py
 	$(PYTHON) tests/server.py
 	$(PYTHON) tests/packed.py

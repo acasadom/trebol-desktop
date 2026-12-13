@@ -21,12 +21,11 @@ python`) opens it, and no network carries the app's data. In the app,
 an exception becomes a Trebol error. Values convert as JSON would: None,
 bool, int, float, str, list, tuple and dict (str keys).
 
-Calls run on the window's thread, holding the GIL, so a slow one freezes the
-window until it returns. A function exposed with thread=True runs in a thread
-of its own instead, and the window stays free while it works; the app waits
-for its answer as for any other:
+Each call runs in a thread of its own, never on the window's, so a slow
+function leaves the window free while it works and the app waits for its
+answer as for any other; calls may therefore end in any order:
 
-    @app.expose(thread=True)
+    @app.expose
     def report(year):
         return build_the_report(year)  # seconds of work
 
@@ -42,7 +41,6 @@ import importlib.machinery
 import importlib.util
 import os
 import sys
-import threading
 
 __all__ = ["App"]
 
@@ -105,15 +103,14 @@ class App:
             with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.js"), encoding="utf-8") as f:
                 self.init('window.__trebol_server = "%s";\n%s' % (server, f.read()))
 
-    def expose(self, fn=None, *, name=None, thread=False):
+    def expose(self, fn=None, *, name=None):
         """Makes fn callable from the app as host/call "name" [args]
         (its Python name with - for _, unless name says otherwise).
 
-        With thread=True each call runs fn in a new daemon thread, so a slow
-        fn leaves the window free; without it fn runs on the window's thread,
-        which suits quick functions and keeps calls in order."""
+        Each call runs fn in a thread of its own, so a slow fn leaves the
+        window free, and calls may end in any order."""
         def register(f):
-            self._functions[name or f.__name__.replace("_", "-")] = (f, thread)
+            self._functions[name or f.__name__.replace("_", "-")] = f
             return f
         return register(fn) if fn is not None else register
 
@@ -171,18 +168,7 @@ class App:
         if name == "__ws-close" and self._bridge is not None:
             self._bridge.ws_close(args[0], args[1])
             return None
-        fn, threaded = self._functions.get(name, (None, False))
+        fn = self._functions.get(name)
         if fn is None:
             raise LookupError(f"no host function named {name}")
-        if not threaded:
-            return fn(*args)
-        threading.Thread(target=self._work, args=(id, fn, args), daemon=True).start()
-        return _native.pending
-
-    def _work(self, id, fn, args):
-        try:
-            value = fn(*args)
-        except BaseException as e:  # the app gets it as a Trebol error
-            _native.answer(self._app, id, False, e)
-        else:
-            _native.answer(self._app, id, True, value)
+        return fn(*args)

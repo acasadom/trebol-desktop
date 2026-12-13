@@ -18,11 +18,12 @@
 //!     pending       what a handler returns to answer later
 //!
 //! A host/call "name" [args] from the app calls handler(id, name, args) on
-//! the window's thread, holding the GIL; what it returns goes back to the
+//! a thread of its own (the host gives each call one), holding the GIL while
+//! it runs, so the window never waits for it; what it returns goes back to the
 //! app, and an exception it raises (or a value that cannot go) becomes a
 //! Trebol error, its traceback printed to stderr. Values convert in
-//! convert.zig. A handler that returns `pending` leaves the call open and the
-//! window free: some thread ends it later with answer(app, id, True, value),
+//! convert.zig. A handler that returns `pending` leaves the call open: some
+//! thread ends it later with answer(app, id, True, value),
 //! or answer(app, id, False, exception) to make it a Trebol error.
 
 const std = @import("std");
@@ -200,7 +201,7 @@ fn url(_: ?*py.PyObject, args: ?*py.PyObject) callconv(.c) ?*py.PyObject {
 
 // --- Calls from the app ------------------------------------------------------------
 
-/// A host/call from the app, on the window's thread: request is the JSON
+/// A host/call from the app, on a thread of its own: request is the JSON
 /// text ["name", [args...]].
 fn onCall(id: [*:0]const u8, request: [*:0]const u8, arg: ?*anyopaque) callconv(.c) void {
     const app: *App = @ptrCast(@alignCast(arg.?));
@@ -218,10 +219,10 @@ fn onCall(id: [*:0]const u8, request: [*:0]const u8, arg: ?*anyopaque) callconv(
         },
     };
     text.append(allocator, 0) catch {
-        _ = host.trebol_desktop_return(app.host, id, 1, "\"out of memory\"");
+        _ = host.trebol_desktop_answer(app.host, id, 1, "\"out of memory\"");
         return;
     };
-    _ = host.trebol_desktop_return(app.host, id, status, @ptrCast(text.items.ptr));
+    _ = host.trebol_desktop_answer(app.host, id, status, @ptrCast(text.items.ptr));
 }
 
 /// Calls the handler and writes its answer; failed with a Python exception set.
