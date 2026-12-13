@@ -47,7 +47,7 @@ The pages are in `docs/desktop/` and the Trebol site builds them in.
 arm64), Windows (x86_64, arm64) and macOS (arm64, x86_64), with the executable of each. A tag `v<VERSION>`
 makes the GitHub release (`release.yml`: an archive per platform with the executable, notes from
 `release-notes/<tag>.md`); `publish.yml` uploads the wheels to PyPI and `npm.yml` the Node.js packages, both by
-hand. `VERSION` is the one version of all of them.
+hand. `VERSION` is the one version of all of them; `build.zig.zon` repeats it and the build refuses a difference.
 
 ## Check
 

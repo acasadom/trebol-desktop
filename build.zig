@@ -1,13 +1,27 @@
 const std = @import("std");
 
+// One version for every package (tools/build_wheel.py and tools/npm_packages.mjs read VERSION too).
+comptime {
+    if (!std.mem.eql(u8, std.mem.trim(u8, @embedFile("VERSION"), " \r\n"), @import("build.zig.zon").version))
+        @compileError("the version in build.zig.zon differs from VERSION");
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     macos_sdk = b.option([]const u8, "macos-sdk", "macOS SDK path, needed with an explicit macOS -Dtarget");
     const optimize = b.standardOptimizeOption(.{});
-    const assets = b.createModule(.{ .root_source_file = b.path("assets.zig") });
+    const runtime = b.option(std.Build.LazyPath, "runtime", "Folder with trebol.js and fonts/ (default: runtime/, tools/sync-runtime.sh)") orelse b.path("runtime");
+    const assets = b.addModule("assets", .{ .root_source_file = assetsDir(b, runtime).path(b, "assets.zig") });
 
-    const exe = b.addExecutable(.{ .name = "trebol-desktop", .root_module = hostModule(b, "src/main.zig", target, optimize, assets) });
+    const exe = b.addExecutable(.{ .name = "trebol-desktop", .root_module = hostModule(b, null, "src/main.zig", target, optimize, assets) });
     b.installArtifact(exe);
+
+    // For a program that shows its own window with the host (a dependency in
+    // its build.zig.zon): `host` is src/host.zig with the webview built in,
+    // `pack` writes and reads app packs, `assets` holds the shims. The program
+    // passes `runtime` with the trebol.js it ships.
+    _ = hostModule(b, "host", "src/host.zig", target, optimize, assets);
+    _ = b.addModule("pack", .{ .root_source_file = b.path("src/pack.zig") });
 
     // `zig build test`: the unit tests of the parts that need no window.
     const test_step = b.step("test", "Run the unit tests");
@@ -29,7 +43,7 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .link_libc = true,
-            .imports = &.{.{ .name = "host", .module = hostModule(b, "src/host.zig", target, optimize, assets) }},
+            .imports = &.{.{ .name = "host", .module = hostModule(b, null, "src/host.zig", target, optimize, assets) }},
         });
         const python_api = b.addTranslateC(.{ .root_source_file = b.path("python/native/python.h"), .target = target, .optimize = optimize });
         python_api.addIncludePath(.{ .cwd_relative = include });
@@ -54,18 +68,33 @@ pub fn build(b: *std.Build) void {
     }
 }
 
+/// The files assets.zig embeds, gathered in one folder with the runtime
+/// wherever it comes from (@embedFile only reaches files beside the module).
+fn assetsDir(b: *std.Build, runtime: std.Build.LazyPath) std.Build.LazyPath {
+    const wf = b.addWriteFiles();
+    _ = wf.addCopyFile(b.path("assets.zig"), "assets.zig");
+    _ = wf.addCopyDirectory(b.path("web"), "web", .{});
+    _ = wf.addCopyFile(b.path("python/trebol_desktop/server.js"), "python/trebol_desktop/server.js");
+    _ = wf.addCopyFile(b.path("python/trebol_desktop/shim.js"), "python/trebol_desktop/shim.js");
+    _ = wf.addCopyFile(runtime.path(b, "trebol.js"), "runtime/trebol.js");
+    _ = wf.addCopyDirectory(runtime.path(b, "fonts"), "runtime/fonts", .{});
+    return wf.getDirectory();
+}
+
 // Read once in build(); hostModule is called for each artifact.
 var macos_sdk: ?[]const u8 = null;
 
-fn hostModule(b: *std.Build, root: []const u8, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, assets: *std.Build.Module) *std.Build.Module {
-    const m = b.createModule(.{
+/// A module of the host rooted at `root`; public under `name` when given.
+fn hostModule(b: *std.Build, name: ?[]const u8, root: []const u8, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, assets: *std.Build.Module) *std.Build.Module {
+    const options: std.Build.Module.CreateOptions = .{
         .root_source_file = b.path(root),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
         .link_libcpp = true,
         .imports = &.{.{ .name = "assets", .module = assets }},
-    });
+    };
+    const m = if (name) |n| b.addModule(n, options) else b.createModule(options);
     m.addIncludePath(b.path("vendor/webview/core/include"));
     m.addCSourceFile(.{ .file = b.path("vendor/webview/core/src/webview.cc"), .flags = &.{ "-std=c++14", "-DWEBVIEW_STATIC" } });
     // The app's origin, answered by the host (src/scheme/scheme.h).
