@@ -17,7 +17,21 @@ import zipfile
 
 NAME = "trebol_desktop"
 VERSION = "0.1.0"
-SUMMARY = "Show a Trebol app in a native window and answer its calls from Python."
+SUMMARY = "Trebol Desktop: show a Trebol app in a native window (the system's webview) and answer its calls from Python."
+KEYWORDS = "trebol,rebol,desktop,gui,ui,webview,native window,dialect,asgi"
+# no licence classifier: License-Expression says it, and the two are not given together
+CLASSIFIERS = (
+    "Development Status :: 3 - Alpha",
+    "Environment :: Desktop Environment",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Software Development :: User Interfaces",
+)
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PACKAGE = os.path.join(ROOT, "python", "trebol_desktop")
@@ -88,7 +102,9 @@ def main():
         "Metadata-Version: 2.4\n"
         f"Name: trebol-desktop\nVersion: {VERSION}\nSummary: {SUMMARY}\n"
         "License-Expression: Apache-2.0 AND MIT AND BSD-3-Clause AND OFL-1.1\nRequires-Python: >=3.10\n"
-        + "".join(f"License-File: {name}\n" for _, name in LICENSES) +
+        + "".join(f"License-File: {name}\n" for _, name in LICENSES)
+        + f"Keywords: {KEYWORDS}\n"
+        + "".join(f"Classifier: {c}\n" for c in CLASSIFIERS) +
         "Project-URL: Documentation, https://trebol-lang.com/docs/desktop/01-a-window.html\n"
         "Project-URL: Homepage, https://trebol-lang.com/\n"
         "Project-URL: Source, https://github.com/acasadom/trebol-desktop\n"
