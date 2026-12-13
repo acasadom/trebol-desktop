@@ -20,6 +20,10 @@ pub const files = [_]File{
 /// The shim that sends the page's network to a remote server (--server).
 pub const server_shim = @embedFile("python/trebol_desktop/server.js");
 
+/// The shim that turns the page's requests to its own origin into host calls
+/// (`--stdio` with {"fetch":true}; Python's asgi= reads the same file).
+pub const fetch_shim = @embedFile("python/trebol_desktop/shim.js");
+
 pub fn find(path: []const u8) ?[]const u8 {
     for (files) |f| if (std.mem.eql(u8, f.path, path)) return f.body;
     return null;

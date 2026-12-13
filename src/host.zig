@@ -349,8 +349,14 @@ fn activate(_: wv.Handle, _: ?*anyopaque) callconv(.c) void {
     macos.activate();
 }
 
+/// Ends trebol_desktop_run, from any thread, also before the window's loop
+/// has started: the request waits in the loop's queue.
 pub export fn trebol_desktop_terminate(h: *Host) c_int {
-    return wv.webview_terminate(h.view);
+    return wv.webview_dispatch(h.view, stop, null);
+}
+
+fn stop(view: wv.Handle, _: ?*anyopaque) callconv(.c) void {
+    _ = wv.webview_terminate(view);
 }
 
 pub export fn trebol_desktop_url(h: *Host) [*:0]const u8 {
