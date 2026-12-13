@@ -44,7 +44,10 @@ The pages are in `docs/desktop/` and the Trebol site builds them in.
 
 `make python PYTHON=python3.12` picks the Python whose headers the module builds against. On Linux the build needs
 `libgtk-3-dev libwebkit2gtk-4.1-dev`. The wheels are built by `.github/workflows/wheels.yml` for Linux (x86_64,
-arm64), Windows (x86_64, arm64) and macOS (arm64, x86_64), and published by `publish.yml`.
+arm64), Windows (x86_64, arm64) and macOS (arm64, x86_64), with the executable of each. A tag `v<VERSION>`
+makes the GitHub release (`release.yml`: an archive per platform with the executable, notes from
+`release-notes/<tag>.md`); `publish.yml` uploads the wheels to PyPI and `npm.yml` the Node.js packages, both by
+hand. `VERSION` is the one version of all of them.
 
 ## Check
 

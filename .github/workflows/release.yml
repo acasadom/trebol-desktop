@@ -1,0 +1,61 @@
+name: release
+
+# A tag v<VERSION> builds every platform (wheels.yml) and publishes one GitHub release: an archive per platform
+# with the trebol-desktop executable (the one that packs apps, which the wheels and the npm package do not put on
+# the PATH), the wheels, and SHA256SUMS. The notes are release-notes/<tag>.md, in the tagged commit. The tag must
+# be the version in VERSION. PyPI (publish.yml) and npm (npm.yml) are run by hand after it.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: The tag is the version, and its notes are written
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(cat VERSION)" || { echo "tag $GITHUB_REF_NAME, VERSION $(cat VERSION)"; exit 1; }
+          test -f "release-notes/$GITHUB_REF_NAME.md" || { echo "missing release-notes/$GITHUB_REF_NAME.md"; exit 1; }
+
+  build:
+    needs: check
+    uses: ./.github/workflows/wheels.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: exe-*
+          path: exe
+          merge-multiple: true
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: wheels-*
+          path: wheels
+          merge-multiple: true
+      - name: Archives
+        run: |
+          for dir in exe/*/; do
+            platform=$(basename "$dir")
+            exe="${dir}trebol-desktop"
+            [ -f "$exe" ] || exe="$exe.exe"
+            tools/package.sh "$(cat VERSION)" "$platform" "$exe" dist
+          done
+          cp wheels/*.whl dist/
+          cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Trebol Desktop ${GITHUB_REF_NAME#v}" --notes-file "release-notes/$GITHUB_REF_NAME.md"

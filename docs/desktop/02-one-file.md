@@ -2,9 +2,10 @@
 
 A folder and a Python script is fine for you. To give the shop to someone else, make it **one file**.
 
-The `trebol-desktop` program does that. It is built from the repository (`make build`, which needs
-[Zig](https://ziglang.org/)) and gives `zig-out/bin/trebol-desktop`, about 1.5 MB with Trebol and its fonts
-inside. Opened on a folder, it shows the app; `pack` makes the folder one file.
+The `trebol-desktop` program does that. Each [release](https://github.com/acasadom/trebol-desktop/releases/latest)
+has it for every system, as an archive with the program, about 1.6 MB with Trebol and its fonts inside. It can
+also be built from the repository (`make build`, which needs [Zig](https://ziglang.org/)) into
+`zig-out/bin/trebol-desktop`. Opened on a folder, it shows the app; `pack` makes the folder one file.
 
 ```bash
 trebol-desktop cog-and-chain "Cog & Chain"                          # just show it

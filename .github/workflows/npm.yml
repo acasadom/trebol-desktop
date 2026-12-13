@@ -1,0 +1,55 @@
+name: npm
+
+# Publishes the Node.js package to npm. Run by hand (Actions > npm > Run workflow). It builds every platform
+# (wheels.yml, which also runs node/test against each executable), makes the packages (tools/npm_packages.mjs):
+# @trebol-desktop/<platform> with the executable, one per platform, and trebol-desktop, which names them all as
+# optional dependencies, and publishes the platform packages first. The job is bound to the GitHub environment
+# `npm`, with a required reviewer, so a person approves the upload.
+#
+# Authentication: Trusted Publishing (OpenID Connect, no token stored), set on npmjs.com for each package
+# (Settings > Trusted publisher: GitHub Actions, owner acasadom, repository trebol-desktop, workflow npm.yml,
+# environment npm). npm only offers that for a package that exists, so the very first publish uses the
+# environment's secret NPM_TOKEN (a granular token with write access), deleted afterwards.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/wheels.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm with Trusted Publishing (11.5.1 or newer)
+        run: npm install -g npm@11.6.2 && npm --version
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: exe-*
+          path: exe
+          merge-multiple: true
+      - name: The packages
+        run: node tools/npm_packages.mjs exe npm-out
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for dir in npm-out/*/; do
+            [ "$(basename "$dir")" = trebol-desktop ] && continue
+            (cd "$dir" && npm publish --access public --provenance)
+          done
+          cd npm-out/trebol-desktop && npm publish --access public --provenance

@@ -16,7 +16,9 @@ import os
 import zipfile
 
 NAME = "trebol_desktop"
-VERSION = "0.1.0"
+# one version for the wheel, the npm packages and the release (VERSION at the root)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "VERSION"), encoding="utf-8") as f:
+    VERSION = f.read().strip()
 SUMMARY = "Trebol Desktop: show a Trebol app in a native window (the system's webview) and answer its calls from Python."
 KEYWORDS = "trebol,rebol,desktop,gui,ui,webview,native window,dialect,asgi"
 # no licence classifier: License-Expression says it, and the two are not given together
