@@ -76,6 +76,9 @@ def main():
         "Metadata-Version: 2.1\n"
         f"Name: trebol-desktop\nVersion: {VERSION}\nSummary: {SUMMARY}\n"
         "License: Apache-2.0\nRequires-Python: >=3.10\n"
+        "Project-URL: Documentation, https://trebol-lang.com/docs/desktop/01-a-window.html\n"
+        "Project-URL: Homepage, https://trebol-lang.com/\n"
+        "Project-URL: Source, https://github.com/acasadom/trebol-desktop\n"
         "Description-Content-Type: text/markdown\n\n" + readme
     ).encode()
     tag = f"cp310-abi3-{plat}"

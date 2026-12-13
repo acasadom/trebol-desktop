@@ -7,8 +7,14 @@ name = "trebol-designer"
 version = "0.7.0"
 description = "The visual designer for Trebol, as a desktop app: lays out screens and writes the Trebol code back."
 requires-python = ">=3.10"
+readme = "README.md"
 dependencies = ["trebol-desktop"]
 license = { text = "Apache-2.0" }
+
+[project.urls]
+Documentation = "https://trebol-lang.com/docs/designer/01-the-window.html"
+Homepage = "https://trebol-lang.com/"
+Source = "https://github.com/acasadom/trebol-dev"
 
 [project.scripts]
 trebol-designer = "trebol_designer:main"
