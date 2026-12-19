@@ -46,10 +46,18 @@ jobs:
           merge-multiple: true
       - name: The packages
         run: node tools/npm_packages.mjs exe npm-out
-      - name: Publish
+      - name: Stage
+        # A package already staged or published at this version (an earlier run got part way) is skipped,
+        # so a run can be repeated after fixing one package.
         run: |
+          stage() {
+            out=$( (cd "$1" && npm stage publish --access public --provenance) 2>&1 ) && { echo "$out"; return 0; }
+            echo "$out"
+            echo "$out" | grep -q "E409" && { echo "== $1 already staged or published, skipped"; return 0; }
+            return 1
+          }
           for dir in npm-out/*/; do
             [ "$(basename "$dir")" = trebol-desktop ] && continue
-            (cd "$dir" && npm stage publish --access public --provenance)
+            stage "$dir"
           done
-          cd npm-out/trebol-desktop && npm stage publish --access public --provenance
+          stage npm-out/trebol-desktop
