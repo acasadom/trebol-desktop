@@ -3,6 +3,8 @@
 Shows a [Trebol](https://trebol-lang.com/) app in a native window, the system's own webview, and answers its
 calls from Node.js. No browser, no bundled engine, no port.
 
+![The hello example in a trebol-desktop window: a form and a button, drawn by the system's webview](https://raw.githubusercontent.com/acasadom/trebol-desktop/main/docs/images/hello-window.png)
+
     npm install trebol-desktop
 
 ```js

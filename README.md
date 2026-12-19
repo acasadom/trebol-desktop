@@ -6,6 +6,8 @@ extension module, so the window lives inside the Python process and the app's da
 over the network. Node.js drives the same window as a child process, and a Zig program can build the window into
 itself (`zig fetch --save git+https://github.com/acasadom/trebol-desktop`).
 
+![The hello example in a trebol-desktop window: a form and a button, drawn by the system's webview](https://raw.githubusercontent.com/acasadom/trebol-desktop/main/docs/images/hello-window.png)
+
     pip install trebol-desktop
     npm install trebol-desktop
 

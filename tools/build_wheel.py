@@ -100,7 +100,8 @@ def main():
     for src, name in LICENSES:
         with open(os.path.join(ROOT, src), "rb") as f:
             files[f"{dist_info}/licenses/{name}"] = f.read()
-    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+    # the page of the package on PyPI: Python only, not the repository's README, which tells all the bindings
+    with open(os.path.join(ROOT, "python", "README.md"), encoding="utf-8") as f:
         readme = f.read()
     files[dist_info + "/METADATA"] = (
         "Metadata-Version: 2.4\n"
