@@ -24,7 +24,9 @@ KEYWORDS = "trebol,rebol,desktop,gui,ui,webview,native window,dialect,asgi"
 # no licence classifier: License-Expression says it, and the two are not given together
 CLASSIFIERS = (
     "Development Status :: 3 - Alpha",
-    "Environment :: Desktop Environment",
+    "Environment :: MacOS X",
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications",
     "Intended Audience :: Developers",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
