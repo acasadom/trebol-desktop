@@ -18,10 +18,9 @@ previous page: no port is open, and only the designer's page may ask. A save nam
 file changed outside meanwhile is never overwritten.
 
 From Node.js the designer opens in the same window, answered by the Node.js package of
-[chapter 6](06-node.md):
+[chapter 6](06-node.md), which comes with the designer:
 
 ```bash
-npm install trebol-desktop
 npx trebol-designer --window cog-and-chain
 ```
 
