@@ -25,4 +25,9 @@ npm install trebol-desktop
 npx trebol-designer --window cog-and-chain
 ```
 
-Both come from the designer's own repository, <https://github.com/acasadom/trebol-designer>.
+With neither Python nor Node.js, the designer is also one executable per system, built in Zig on Trebol
+Desktop's host as [chapter 7](07-zig.md) shows. Download it from the designer's
+[latest release](https://github.com/acasadom/trebol-designer/releases/latest) and run
+`trebol-designer cog-and-chain`.
+
+All of them come from the designer's own repository, <https://github.com/acasadom/trebol-designer>.

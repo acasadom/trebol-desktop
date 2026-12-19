@@ -3,7 +3,8 @@
 A native window for [Trebol](https://trebol-lang.com/) apps, with no browser and no bundled engine. The window holds
 the system's own webview (WKWebView on macOS, WebView2 on Windows, WebKitGTK on Linux); Python embeds the host as an
 extension module, so the window lives inside the Python process and the app's data crosses as function calls, never
-over the network. Node.js drives the same window as a child process.
+over the network. Node.js drives the same window as a child process, and a Zig program can build the window into
+itself (`zig fetch --save git+https://github.com/acasadom/trebol-desktop`).
 
     pip install trebol-desktop
     npm install trebol-desktop
@@ -31,6 +32,7 @@ The guide, with the story of a small bicycle repair shop, is at
 4. A server, or none: an ASGI app in the same process, or a remote server.
 5. The designer, as a program: `pip install trebol-designer`.
 6. Node.js inside the shop: the npm package, a fetch handler, WebSockets.
+7. Zig: the window in your own program, one executable with nothing to install.
 
 The pages are in `docs/desktop/` and the Trebol site builds them in.
 
@@ -47,7 +49,7 @@ The pages are in `docs/desktop/` and the Trebol site builds them in.
 arm64), Windows (x86_64, arm64) and macOS (arm64, x86_64), with the executable of each. A tag `v<VERSION>`
 makes the GitHub release (`release.yml`: an archive per platform with the executable, notes from
 `release-notes/<tag>.md`); `publish.yml` uploads the wheels to PyPI and `npm.yml` the Node.js packages, both by
-hand. `VERSION` is the one version of all of them.
+hand. `VERSION` is the one version of all of them; `build.zig.zon` repeats it and the build refuses a difference.
 
 ## Check
 
