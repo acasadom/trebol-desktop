@@ -8,8 +8,8 @@ name: npm
 #
 # Authentication: Trusted Publishing (OpenID Connect, no token stored), set on npmjs.com for each package
 # (Settings > Trusted publisher: GitHub Actions, owner acasadom, repository trebol-desktop, workflow npm.yml,
-# environment npm). npm only offers that for a package that exists, so the very first publish uses the
-# environment's secret NPM_TOKEN (a granular token with write access), deleted afterwards.
+# environment npm). npm only offers that for a package that exists, so each name was first claimed with a
+# 0.0.1 placeholder published by hand; every real version comes from this workflow, with no token stored.
 
 on:
   workflow_dispatch:
@@ -45,8 +45,6 @@ jobs:
       - name: The packages
         run: node tools/npm_packages.mjs exe npm-out
       - name: Publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for dir in npm-out/*/; do
             [ "$(basename "$dir")" = trebol-desktop ] && continue
