@@ -53,7 +53,7 @@ jobs:
           stage() {
             out=$( (cd "$1" && npm stage publish --access public --provenance) 2>&1 ) && { echo "$out"; return 0; }
             echo "$out"
-            echo "$out" | grep -q "E409" && { echo "== $1 already staged or published, skipped"; return 0; }
+            echo "$out" | grep -qE "E409|cannot publish over the previously published" && { echo "== $1 already staged or published, skipped"; return 0; }
             return 1
           }
           for dir in npm-out/*/; do
