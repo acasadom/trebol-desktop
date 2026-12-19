@@ -4,7 +4,9 @@ name: npm
 # (wheels.yml, which also runs node/test against each executable), makes the packages (tools/npm_packages.mjs):
 # @trebol-desktop/<platform> with the executable, one per platform, and trebol-desktop, which names them all as
 # optional dependencies, and publishes the platform packages first. The job is bound to the GitHub environment
-# `npm`, with a required reviewer, so a person approves the upload.
+# `npm`, with a required reviewer, so a person approves the run. The packages are only STAGED: each becomes public
+# when a maintainer approves it with 2FA (npm stage approve, or on npmjs.com), the same as the other packages
+# of the project. So on npmjs.com each trusted publisher leaves "Allow npm publish" unchecked.
 #
 # Authentication: Trusted Publishing (OpenID Connect, no token stored), set on npmjs.com for each package
 # (Settings > Trusted publisher: GitHub Actions, owner acasadom, repository trebol-desktop, workflow npm.yml,
@@ -35,8 +37,8 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: npm with Trusted Publishing (11.5.1 or newer)
-        run: npm install -g npm@11.6.2 && npm --version
+      - name: npm with Trusted Publishing and staged publishing
+        run: npm install -g npm@11.16.0 && npm --version
       - uses: actions/download-artifact@v5
         with:
           pattern: exe-*
@@ -48,6 +50,6 @@ jobs:
         run: |
           for dir in npm-out/*/; do
             [ "$(basename "$dir")" = trebol-desktop ] && continue
-            (cd "$dir" && npm publish --access public --provenance)
+            (cd "$dir" && npm stage publish --access public --provenance)
           done
-          cd npm-out/trebol-desktop && npm publish --access public --provenance
+          cd npm-out/trebol-desktop && npm stage publish --access public --provenance
