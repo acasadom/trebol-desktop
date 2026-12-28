@@ -72,6 +72,7 @@ jobs:
             python tests/smoke.py &&
             TREBOL_SMOKE_APP=zig-out/hello.pack python tests/smoke.py &&
             python tests/origin.py &&
+            python tests/storage.py &&
             python tests/asgi.py &&
             python tests/bridge.py &&
             python tests/stdio.py &&
@@ -86,6 +87,7 @@ jobs:
           timeout 120 python tests/smoke.py
           TREBOL_SMOKE_APP=zig-out/hello.pack timeout 120 python tests/smoke.py
           timeout 180 python tests/origin.py
+          timeout 180 python tests/storage.py
           timeout 180 python tests/asgi.py
           timeout 60 python tests/bridge.py
           timeout 120 python tests/stdio.py

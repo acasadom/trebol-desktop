@@ -27,6 +27,9 @@ void trebol_files_release(void *files, struct trebol_reply *reply);
 
 // macOS: the next window made answers from these files.
 void trebol_scheme_prepare(void *files);
+// macOS (storage.m): closes the page of a WKWebView and waits until what it
+// stored is written to disk.
+void trebol_storage_flush(void *view);
 // Linux and Windows: the window whose view (WebKitWebView, or WebView2's
 // ICoreWebView2Controller) is given answers from these files; origin is
 // files.zig's url. Returns 0, or 1 when it cannot.

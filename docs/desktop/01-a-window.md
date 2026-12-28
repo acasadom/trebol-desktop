@@ -33,9 +33,9 @@ for anything but letters and digits: `My Notes` is `my-notes`.
 No port is opened. Nothing outside the window can reach the app's files.
 
 The origin is the same on every run, so what the app keeps in the page (`localStorage`, IndexedDB, the widths
-of the table's columns) is there the next time. Two apps with different names keep apart, and the same app
-opened twice shares its storage, as two tabs of one site do. Renaming the folder moves the app to a new,
-empty origin.
+of the table's columns) is there the next time, also what it stored just before the window closed. Two apps
+with different names keep apart, and the same app opened twice shares its storage, as two tabs of one site do.
+Renaming the folder moves the app to a new, empty origin.
 
 The page is a secure context (`crypto.subtle` works). It talks to remote servers as any page does: they see
 its origin and must allow it with CORS. Being secure, it may not fetch plain `http://` from other machines,

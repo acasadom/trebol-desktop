@@ -369,5 +369,10 @@ pub export fn trebol_desktop_close(h: *Host) void {
     h.lock.lockUncancelable(h.io());
     h.open = false;
     h.lock.unlock(h.io());
+    // macOS: the page's storage reaches the disk before the process can end.
+    if (builtin.os.tag == .macos) trebol_storage_flush(wv.webview_get_native_handle(h.view, wv.handle_browser_controller));
     _ = wv.webview_destroy(h.view);
 }
+
+/// src/scheme/storage.m
+extern fn trebol_storage_flush(view: ?*anyopaque) void;

@@ -103,6 +103,7 @@ fn hostModule(b: *std.Build, name: ?[]const u8, root: []const u8, target: std.Bu
         .macos => {
             m.addCSourceFile(.{ .file = b.path("src/scheme/macos.m"), .flags = &.{"-fno-objc-arc"} });
             m.addCSourceFile(.{ .file = b.path("src/scheme/downloads.m"), .flags = &.{"-fno-objc-arc"} });
+            m.addCSourceFile(.{ .file = b.path("src/scheme/storage.m"), .flags = &.{"-fno-objc-arc"} });
         },
         .linux => {
             m.addCSourceFile(.{ .file = b.path("src/scheme/linux.c") });

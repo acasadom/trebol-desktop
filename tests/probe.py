@@ -5,7 +5,7 @@
 The page reports its origin, whether it is a secure context (crypto.subtle
 needs one), what localStorage held under "trebol-probe" (and then stores
 <value> there for the next run), app.trb as fetched and the status of a
-missing file. tests/storage.py and tests/packed.py run it, one process per
+missing file. tests/origin.py and tests/packed.py run it, one process per
 window. Exits 1 when the page does not answer within 20 s.
 """
 
