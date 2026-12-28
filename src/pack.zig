@@ -117,22 +117,18 @@ fn certificatesStart(bytes: []const u8) ?usize {
 /// Writes a pack of every file under `dir` (opened with .iterate), in name
 /// order, so the same folder always gives the same pack. Hidden files and
 /// folders (a name starting with ".", such as .git or .DS_Store) stay out.
+/// A symbolic link goes in as the file or folder it leads to, as the app
+/// sees it when it runs from the folder. A link that leads to nothing stays
+/// out; one that leads back to a folder it is in is an error, named on stderr.
 pub fn write(io: Io, gpa: std.mem.Allocator, dir: Io.Dir, title: []const u8, out: *Io.Writer) !void {
     var names: std.ArrayList([]u8) = .empty;
     defer {
         for (names.items) |n| gpa.free(n);
         names.deinit(gpa);
     }
-    var walker = try dir.walkSelectively(gpa);
-    defer walker.deinit();
-    while (try walker.next(io)) |entry| {
-        if (entry.basename[0] == '.') continue;
-        if (entry.kind == .directory) try walker.enter(io, entry);
-        if (entry.kind != .file) continue;
-        const name = try gpa.dupe(u8, entry.path);
-        std.mem.replaceScalar(u8, name, '\\', '/');
-        try names.append(gpa, name);
-    }
+    var chain: std.ArrayList([]u8) = .empty;
+    defer chain.deinit(gpa);
+    try collect(io, gpa, dir, "", &chain, &names);
     std.mem.sort([]u8, names.items, {}, struct {
         fn less(_: void, a: []u8, b: []u8) bool {
             return std.mem.order(u8, a, b) == .lt;
@@ -164,6 +160,44 @@ pub fn write(io: Io, gpa: std.mem.Allocator, dir: Io.Dir, title: []const u8, out
     try out.writeInt(u64, index_at, .little);
     try out.writeInt(u64, at + trailer_len, .little);
     try out.writeAll(magic);
+}
+
+/// Adds to `names` the files under `dir`, whose path in the pack is `prefix`.
+/// `chain` holds the real paths of the folders it is in, to stop at a loop.
+fn collect(io: Io, gpa: std.mem.Allocator, dir: Io.Dir, prefix: []const u8, chain: *std.ArrayList([]u8), names: *std.ArrayList([]u8)) !void {
+    var buf: [Io.Dir.max_path_bytes]u8 = undefined;
+    const real = try gpa.dupe(u8, buf[0..try dir.realPath(io, &buf)]);
+    defer gpa.free(real);
+    for (chain.items) |up| if (std.mem.eql(u8, up, real)) {
+        std.debug.print("trebol-desktop pack: {s} leads back to a folder it is in\n", .{prefix});
+        return error.Reported;
+    };
+    try chain.append(gpa, real);
+    defer _ = chain.pop();
+
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.name[0] == '.') continue;
+        var kind = entry.kind;
+        if (kind == .sym_link) {
+            const st = dir.statFile(io, entry.name, .{}) catch |e| switch (e) {
+                error.FileNotFound => continue,
+                else => return e,
+            };
+            kind = st.kind;
+        }
+        const path = if (prefix.len == 0) try gpa.dupe(u8, entry.name) else try std.fmt.allocPrint(gpa, "{s}/{s}", .{ prefix, entry.name });
+        switch (kind) {
+            .file => try names.append(gpa, path),
+            .directory => {
+                defer gpa.free(path);
+                var sub = try dir.openDir(io, entry.name, .{ .iterate = true });
+                defer sub.close(io);
+                try collect(io, gpa, sub, path, chain, names);
+            },
+            else => gpa.free(path),
+        }
+    }
 }
 
 test "a pack round trip, alone and after other bytes" {
@@ -201,4 +235,37 @@ test "a pack round trip, alone and after other bytes" {
     defer gpa.free(broken);
     broken[broken.len - 20] = 0xff; // the pack's size, now larger than the file
     try std.testing.expectError(error.BadPack, find(gpa, broken));
+}
+
+test "a pack follows links, leaves out a link to nothing and refuses a loop" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest; // links need a privilege there
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io, "outside/sub");
+    try tmp.dir.writeFile(io, .{ .sub_path = "outside/a.txt", .data = "a" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "outside/sub/b.txt", .data = "b" });
+    try tmp.dir.createDirPath(io, "app/lib");
+    try tmp.dir.writeFile(io, .{ .sub_path = "app/app.trb", .data = "Trebol []" });
+    try tmp.dir.symLink(io, "../../outside", "app/lib/linked", .{ .is_directory = true });
+    try tmp.dir.symLink(io, "app.trb", "app/main.trb", .{});
+    try tmp.dir.symLink(io, "nothing", "app/broken", .{});
+    var app = try tmp.dir.openDir(io, "app", .{ .iterate = true });
+    defer app.close(io);
+    var buf: Io.Writer.Allocating = .init(gpa);
+    defer buf.deinit();
+    try write(io, gpa, app, "", &buf.writer);
+    const p = (try find(gpa, buf.written())).?;
+    defer p.deinit(gpa);
+    try std.testing.expectEqual(4, p.names.len);
+    try std.testing.expectEqualStrings("a", p.file("lib/linked/a.txt").?);
+    try std.testing.expectEqualStrings("b", p.file("lib/linked/sub/b.txt").?);
+    try std.testing.expectEqualStrings("Trebol []", p.file("main.trb").?);
+    try std.testing.expect(p.file("broken") == null);
+
+    try tmp.dir.symLink(io, "..", "app/lib/up", .{ .is_directory = true });
+    var again: Io.Writer.Allocating = .init(gpa);
+    defer again.deinit();
+    try std.testing.expectError(error.Reported, write(io, gpa, app, "", &again.writer));
 }
